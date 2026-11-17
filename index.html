@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ÖPNV-Begleiter Simulator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <!-- Linke Spalte: Uhr, Eingabe, Ausgabe, Log -->
+    <aside class="left">
+      <section class="card watchcard" aria-label="Smartwatch">
+        <div class="watchrow">
+          <div class="btnlabels" aria-hidden="true">
+            <span>Info</span>
+            <span>Notfall = halten</span>
+          </div>
+          <div class="watch" id="watch">
+            <div class="strap top"></div>
+            <div class="strap bot"></div>
+            <svg class="zz l" viewBox="0 0 58 180" aria-hidden="true"><polyline points="34,6 10,40 44,70 12,104 46,136 20,174"/></svg>
+            <svg class="zz r" viewBox="0 0 58 180" aria-hidden="true"><polyline points="34,6 10,40 44,70 12,104 46,136 20,174"/></svg>
+            <button class="sidebtn b1" id="btnInfo" type="button" aria-label="Info-Taste"></button>
+            <button class="sidebtn b2" id="btnWhere" type="button" aria-label="Wo-bin-ich-Taste. Gedrückt halten für Notfall"></button>
+            <div class="ring"></div>
+            <div class="case"><div class="screen" id="screen" aria-live="polite"></div></div>
+          </div>
+        </div>
+        <form class="inputcard" id="form" autocomplete="off">
+          <label for="dest" class="label">Eingabe an die Uhr</label>
+          <div class="inputrow">
+            <input id="dest" list="stations" placeholder="Ziel eingeben, z. B. Obersendling">
+            <button class="btn primary" type="submit">Senden</button>
+          </div>
+          <datalist id="stations"></datalist>
+        </form>
+      </section>
+
+      <section class="card outcard" aria-label="Ausgabe der Uhr">
+        <p class="label">Ausgabe der Uhr</p>
+        <p class="output" id="output">Noch keine Ausgabe.</p>
+      </section>
+
+      <section class="card logcard" aria-label="Log">
+        <div class="loghead"><p class="label">Log</p><button class="link" id="clearLog" type="button">Leeren</button></div>
+        <ul class="log" id="log"></ul>
+      </section>
+    </aside>
+
+    <!-- Rechte Spalte: Karte -->
+    <main class="card mapcard" aria-label="Netzplan U2 und U3">
+      <div class="maphead">
+        <div>
+          <div class="line-badges"><span class="lb u2">U2</span><span class="lb u3">U3</span> Netzausschnitt München</div>
+        </div>
+        <div class="controls">
+          <select id="speed" aria-label="Tempo">
+            <option value="1">1×</option>
+            <option value="2">2×</option>
+            <option value="4">4×</option>
+          </select>
+          <button class="btn play" id="play" type="button" aria-label="Abspielen">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path id="playIcon" d="M7 4.5v15l12.5-7.5z"/></svg><span>Play</span>
+          </button>
+          <button class="btn" id="stop" type="button">Abbrechen</button>
+        </div>
+      </div>
+      <p class="hint" id="maphint"></p>
+      <div class="mapbox"><svg class="map" id="map" role="img" aria-label="Netzplan U2 und U3"></svg></div>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

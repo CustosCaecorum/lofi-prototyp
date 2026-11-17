@@ -1,0 +1,616 @@
+/* ÖPNV-Begleiter Simulator – U2 + U3 mit Umstieg
+ * Alles läuft über Text: Eingabe ins Textfeld, Ausgabe im Ausgabefeld und im Log.
+ * Uhr-Tasten: oben = Info, unten = Wo bin ich? (gedrückt halten = Notfall)
+ */
+
+// ---------- Netz ----------
+const LINES = {
+  U2: {
+    ends: ["Feldmoching", "Messestadt Ost"],
+    st: ["Feldmoching", "Hasenbergl", "Dülferstraße", "Harthof", "Am Hart", "Frankfurter Ring", "Milbertshofen",
+      "Scheidplatz", "Hohenzollernplatz", "Josephsplatz", "Theresienstraße", "Königsplatz", "Hauptbahnhof",
+      "Sendlinger Tor", "Fraunhoferstraße", "Kolumbusplatz", "Silberhornstraße", "Untersbergstraße", "Giesing",
+      "Karl-Preis-Platz", "Innsbrucker Ring", "Josephsburg", "Kreillerstraße", "Trudering", "Moosfeld",
+      "Messestadt West", "Messestadt Ost"]
+  },
+  U3: {
+    ends: ["Moosach", "Fürstenried West"],
+    st: ["Moosach", "Moosacher St.-Martins-Platz", "Oberwiesenfeld", "Olympiazentrum", "Petuelring",
+      "Scheidplatz", "Bonner Platz", "Münchner Freiheit", "Giselastraße", "Universität", "Odeonsplatz",
+      "Marienplatz", "Sendlinger Tor", "Goetheplatz", "Poccistraße", "Implerstraße", "Brudermühlstraße",
+      "Thalkirchen", "Obersendling", "Aidenbachstraße", "Machtlfinger Straße", "Forstenrieder Allee",
+      "Basler Straße", "Fürstenried West"]
+  }
+};
+const LINE_IDS = Object.keys(LINES);
+
+// Schematische Lage (x, y in Rastereinheiten) und Beschriftungsseite: r = rechts, l = links, d = schräg nach unten
+const POS = {
+  "Feldmoching": [10, 1, "r"], "Hasenbergl": [10, 2, "r"], "Dülferstraße": [10, 3, "r"], "Harthof": [10, 4, "r"],
+  "Am Hart": [10, 5, "r"], "Frankfurter Ring": [10, 6, "r"], "Milbertshofen": [10, 7, "r"], "Scheidplatz": [10, 8, "r"],
+  "Hohenzollernplatz": [9, 9, "l"], "Josephsplatz": [8, 10, "l"], "Theresienstraße": [8, 11.33, "l"],
+  "Königsplatz": [8, 12.67, "l"], "Hauptbahnhof": [8, 14, "l"], "Sendlinger Tor": [10, 16, "l"],
+  "Fraunhoferstraße": [11, 17, "r"], "Kolumbusplatz": [12, 18, "r"], "Silberhornstraße": [13, 19, "r"],
+  "Untersbergstraße": [14, 20, "r"], "Giesing": [15, 21, "r"], "Karl-Preis-Platz": [16, 22, "r"],
+  "Innsbrucker Ring": [17, 23, "d"], "Josephsburg": [18.3, 23, "d"], "Kreillerstraße": [19.6, 23, "d"],
+  "Trudering": [20.9, 23, "d"], "Moosfeld": [22.2, 23, "d"], "Messestadt West": [23.5, 23, "d"], "Messestadt Ost": [24.8, 23, "d"],
+  "Moosach": [5, 3, "l"], "Moosacher St.-Martins-Platz": [6, 4, "l"], "Oberwiesenfeld": [7, 5, "l"],
+  "Olympiazentrum": [8, 6, "l"], "Petuelring": [9, 7, "l"], "Bonner Platz": [11, 9, "r"],
+  "Münchner Freiheit": [12, 10, "r"], "Giselastraße": [12, 11, "r"], "Universität": [12, 12, "r"],
+  "Odeonsplatz": [12, 13, "r"], "Marienplatz": [12, 14, "r"], "Goetheplatz": [10, 17, "l"], "Poccistraße": [10, 18, "l"],
+  "Implerstraße": [10, 19, "l"], "Brudermühlstraße": [10, 20, "l"], "Thalkirchen": [9, 21, "l"], "Obersendling": [8, 22, "l"],
+  "Aidenbachstraße": [7, 23, "l"], "Machtlfinger Straße": [6, 24, "l"], "Forstenrieder Allee": [5, 25, "l"],
+  "Basler Straße": [4, 26, "l"], "Fürstenried West": [3, 27, "l"]
+};
+const ALL = [...new Set(LINE_IDS.flatMap(l => LINES[l].st))].sort((a, b) => a.localeCompare(b, "de"));
+
+// Zeiten in Simulations-Sekunden (bei Tempo 1× = echte Sekunden)
+const SEG = 3;          // Fahrt zwischen zwei Haltestellen
+const DWELL = 1.5;      // normaler Halt
+const DWELL_KEY = 4;    // Halt, wenn die Person ein-, aus- oder umsteigt
+const HEADWAY = 21;     // Takt je Linie und Richtung (7 Minuten)
+const SIM_MIN = 3;      // 3 Sim-Sekunden = 1 angezeigte Minute
+const HOLD_MS = 1200;   // so lange halten für Notfall
+const TEMP_MS = 5000;   // so lange bleibt eine Antwort auf dem Display
+
+// ---------- Netz-Hilfen ----------
+const idx = (line, name) => LINES[line].st.indexOf(name);
+const linesAt = name => LINE_IDS.filter(l => idx(l, name) >= 0);
+const isHub = name => linesAt(name).length > 1;
+const dirName = (line, d) => (d > 0 ? LINES[line].ends[1] : LINES[line].ends[0]);
+const short = (line, d) => dirName(line, d).split(" ")[0];
+function gleis(line, d, station) {
+  const base = line === "U2" && isHub(station) ? 2 : 0;
+  return "Gleis " + (base + (d > 0 ? 2 : 1));
+}
+function leg(line, from, to) {
+  const a = idx(line, from), b = idx(line, to);
+  return { line, from, to, dir: b > a ? 1 : -1, stops: Math.abs(b - a) };
+}
+// Route mit höchstens einem Umstieg
+function route(from, to) {
+  if (from === to) return [];
+  let best = null, cost = Infinity;
+  for (const l of linesAt(from)) {
+    if (idx(l, to) >= 0) {
+      const g = leg(l, from, to);
+      if (g.stops < cost) { cost = g.stops; best = [g]; }
+    }
+  }
+  if (best) return best;
+  for (const la of linesAt(from)) for (const lb of linesAt(to)) {
+    if (la === lb) continue;
+    for (const x of LINES[la].st) {
+      if (x === from || idx(lb, x) < 0) continue;
+      const g1 = leg(la, from, x), g2 = leg(lb, x, to), c = g1.stops + g2.stops + 2;
+      if (c < cost) { cost = c; best = [g1, g2]; }
+    }
+  }
+  return best;
+}
+const routeStops = r => (r ? r.reduce((s, g) => s + g.stops, 0) : 0);
+
+// ---------- Zustand ----------
+const START = "Marienplatz";
+const S = {
+  run: "stopped", speed: 1, t: 0,
+  home: START, dest: null,
+  person: { where: "station", station: START, train: null },
+  leg: null,              // Teilstrecke, die gerade gefahren wird: { line, dir, to }
+  transfer: false,        // Person steht gerade beim Umsteigen
+  trains: [], nextId: 1, nextSpawn: {},
+  vib: null, boardTrain: null, sos: false, temp: null, log: [], quiet: false
+};
+function resetSpawns() {
+  S.nextSpawn = {};
+  LINE_IDS.forEach((l, k) => { S.nextSpawn[l] = { 1: k * 5, "-1": HEADWAY / 2 + k * 5 }; });
+}
+resetSpawns();
+
+const $ = id => document.getElementById(id);
+
+// ---------- Hilfen ----------
+function clock() {
+  const m = 8 * 60 + 30 + Math.floor(S.t / SIM_MIN);
+  return String(Math.floor(m / 60) % 24).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+}
+function log(type, text) {
+  if (S.quiet) return;
+  S.log.unshift({ time: clock(), type, text });
+  if (S.log.length > 300) S.log.length = 300;
+  renderLog();
+}
+function say(text, big, small) {
+  $("output").textContent = text;
+  log("Uhr", text);
+  if (big) S.temp = { big, small: small || "", until: performance.now() + TEMP_MS };
+}
+const trainById = id => S.trains.find(t => t.id === id);
+const myTrain = () => (S.person.where === "train" ? trainById(S.person.train) : null);
+const nextIdx = tr => (tr.state === "dwell" ? tr.at + tr.dir : tr.next);
+function norm(s) { return s.toLowerCase().replace(/ß/g, "ss").replace(/[^a-zäöü0-9]/g, ""); }
+function findStation(q) {
+  const n = norm(q);
+  if (!n) return null;
+  return ALL.find(s => norm(s) === n) || ALL.find(s => norm(s).startsWith(n)) || ALL.find(s => norm(s).includes(n)) || null;
+}
+function firstLeg(station) {
+  if (S.dest == null || S.dest === station) return null;
+  const r = route(station, S.dest);
+  return r && r[0];
+}
+
+// ---------- Züge ----------
+function spawn(line, dir) {
+  const st = LINES[line].st, start = dir > 0 ? 0 : st.length - 1;
+  const tr = { id: S.nextId++, line, dir, pos: start, state: "dwell", at: start, wait: DWELL, next: start + dir };
+  S.trains.push(tr);
+  addTrainShape(tr);
+}
+function stepTrains(dt) {
+  for (const l of LINE_IDS) for (const d of [1, -1]) {
+    while (S.t >= S.nextSpawn[l][d]) { spawn(l, d); S.nextSpawn[l][d] += HEADWAY; }
+  }
+  for (const tr of [...S.trains]) {
+    if (tr.state === "dwell") {
+      tr.wait -= dt;
+      if (tr.wait <= 0) depart(tr);
+    } else {
+      tr.pos += (tr.dir * dt) / SEG;
+      if ((tr.dir > 0 && tr.pos >= tr.next) || (tr.dir < 0 && tr.pos <= tr.next)) {
+        tr.pos = tr.next;
+        arrive(tr, tr.next);
+      }
+    }
+  }
+}
+function arrive(tr, i) {
+  tr.state = "dwell"; tr.at = i; tr.wait = DWELL;
+  if (S.quiet) return;
+  const p = S.person, name = LINES[tr.line].st[i];
+  if (p.where === "station" && p.station === name) {
+    const f = firstLeg(name);
+    if (f && f.line === tr.line && f.dir === tr.dir) {
+      S.vib = "board"; S.boardTrain = tr.id; tr.wait = DWELL_KEY;
+      log("Vibration", "Deine " + tr.line + " Richtung " + dirName(tr.line, tr.dir) + " ist da: einsteigen");
+    } else {
+      log("Bahnsteig", tr.line + " Richtung " + dirName(tr.line, tr.dir) + " fährt ein" + (f ? " (nicht deine Bahn)" : ""));
+    }
+  }
+  if (p.where === "train" && p.train === tr.id) {
+    log("Durchsage", name);
+    if (S.leg && name === S.leg.to) {
+      tr.wait = DWELL_KEY;
+      log("Vibration", (name === S.dest ? "Jetzt aussteigen: " : "Jetzt umsteigen: ") + name);
+    }
+  }
+}
+function depart(tr) {
+  const st = LINES[tr.line].st, i = tr.at, name = st[i], p = S.person;
+  if (!S.quiet) {
+    if (S.vib === "board" && S.boardTrain === tr.id && p.where === "station" && p.station === name) {
+      const f = firstLeg(name);
+      p.where = "train"; p.train = tr.id; S.vib = null; S.boardTrain = null; S.transfer = false;
+      S.leg = { line: tr.line, dir: tr.dir, to: f ? f.to : name };
+      log("System", "Eingestiegen in " + tr.line + " Richtung " + dirName(tr.line, tr.dir));
+    } else if (p.where === "train" && p.train === tr.id && S.leg && name === S.leg.to) {
+      alightAt(name);
+    }
+  }
+  const n = i + tr.dir;
+  if (n < 0 || n >= st.length) {
+    if (!S.quiet && p.where === "train" && p.train === tr.id) {
+      log("System", "Endhaltestelle " + name);
+      alightAt(name);
+    }
+    removeTrain(tr);
+    return;
+  }
+  tr.next = n; tr.state = "move";
+  if (!S.quiet && p.where === "train" && p.train === tr.id) {
+    log("Durchsage", "Nächster Halt: " + st[n]);
+    if (S.leg && st[n] === S.leg.to) {
+      S.vib = "alight";
+      log("Vibration", (st[n] === S.dest ? "Gleich aussteigen: " : "Gleich umsteigen: ") + st[n]);
+    }
+  }
+}
+function alightAt(name) {
+  const p = S.person;
+  p.where = "station"; p.station = name; p.train = null; S.vib = null; S.leg = null;
+  if (name === S.dest) { S.transfer = false; log("System", "Ausgestiegen in " + name + " (Ziel)"); }
+  else if (S.dest != null) {
+    const f = firstLeg(name);
+    S.transfer = true;
+    log("System", "Ausgestiegen in " + name + (f ? ", weiter mit " + f.line + " Richtung " + dirName(f.line, f.dir) : ""));
+  } else log("System", "Ausgestiegen in " + name);
+}
+function removeTrain(tr) {
+  S.trains = S.trains.filter(t => t !== tr);
+  const g = trainShapes.get(tr.id);
+  if (g) { g.remove(); trainShapes.delete(tr.id); }
+}
+// Zeit, bis eine Bahn der Linie in Richtung dir an der Haltestelle ist
+function eta(line, station, dir) {
+  const s = idx(line, station);
+  let best = Infinity;
+  for (const tr of S.trains) {
+    if (tr.line !== line || tr.dir !== dir) continue;
+    if (tr.state === "dwell" && tr.at === s) return 0;
+    const ahead = dir > 0 ? s - tr.pos : tr.pos - s;
+    if (ahead <= 0) continue;
+    const from = tr.state === "dwell" ? tr.at : tr.next;
+    const stops = Math.max(0, Math.abs(s - from) - (tr.state === "dwell" ? 1 : 0));
+    best = Math.min(best, ahead * SEG + stops * DWELL + (tr.state === "dwell" ? tr.wait : 0));
+  }
+  const start = dir > 0 ? 0 : LINES[line].st.length - 1;
+  return Math.min(best, (S.nextSpawn[line][dir] - S.t) + DWELL + Math.abs(s - start) * (SEG + DWELL));
+}
+function minText(line, station, d) {
+  const e = eta(line, station, d);
+  return e < 0.5 ? "fährt gerade ein." : "in " + Math.max(1, Math.round(e / SIM_MIN)) + " Min.";
+}
+function minShort(line, station, d) {
+  const e = eta(line, station, d);
+  return e < 0.5 ? "jetzt" : Math.max(1, Math.round(e / SIM_MIN)) + " Min";
+}
+
+// ---------- Tasten ----------
+function pressInfo() {
+  log("Taste", "Info gedrückt");
+  if (S.sos) return cancelSos();
+  const p = S.person, tr = myTrain();
+  if (p.where === "station") {
+    const s = p.station, here = "Du bist an " + s + ".";
+    if (S.vib === "board") {
+      const b = trainById(S.boardTrain);
+      return say(here + " Das ist deine " + b.line + " Richtung " + dirName(b.line, b.dir) + ". Jetzt einsteigen.");
+    }
+    if (S.run === "stopped") return say(here + " Noch fährt keine Bahn: Play drücken.", s, "Keine Bahn unterwegs");
+    const r = S.dest != null && S.dest !== s ? route(s, S.dest) : null;
+    if (r) {
+      const f = r[0], g = gleis(f.line, f.dir, s);
+      const xfer = r.length > 1 ? " Umstieg in " + f.to + " in die " + r[1].line + "." : "";
+      return say(here + " " + f.line + " Richtung " + dirName(f.line, f.dir) + ", " + g + ", " + minText(f.line, s, f.dir) + xfer,
+        s, f.line + " " + short(f.line, f.dir) + ": " + minShort(f.line, s, f.dir) + "<br>" + g);
+    }
+    // Ohne Ziel (oder am Ziel): alle Linien und Richtungen
+    const deps = [];
+    for (const l of linesAt(s)) {
+      const k = idx(l, s);
+      if (k > 0) deps.push([l, -1]);
+      if (k < LINES[l].st.length - 1) deps.push([l, 1]);
+    }
+    const txt = deps.map(([l, d]) => l + " Richtung " + dirName(l, d) + " (" + gleis(l, d, s) + ") " + minText(l, s, d)).join(" ");
+    const scr = deps.map(([l, d]) => l + " " + short(l, d) + ": " + minShort(l, s, d)).join("<br>");
+    return say(here + " " + txt, s, scr);
+  }
+  if (tr) {
+    const st = LINES[tr.line].st, n = st[nextIdx(tr)];
+    if (S.vib === "alight" && tr.state === "dwell") return say((st[tr.at] === S.dest ? "Jetzt aussteigen: " : "Jetzt umsteigen: ") + st[tr.at] + ".");
+    if (S.dest == null || !S.leg) return say("Nächste Haltestelle: " + n + ".", n, "Nächste Haltestelle");
+    const left = remaining(tr);
+    const xfer = S.leg.to !== S.dest ? " Umstieg in " + S.leg.to + "." : "";
+    return say("Nächste Haltestelle: " + n + ". Noch " + left + (left === 1 ? " Station." : " Stationen.") + xfer,
+      n, "Noch " + left + (xfer ? "<br>Umstieg: " + S.leg.to : ""));
+  }
+}
+function remaining(tr) {
+  const st = LINES[tr.line].st, n = nextIdx(tr);
+  let r = Math.abs(idx(tr.line, S.leg.to) - n) + 1;
+  if (S.leg.to !== S.dest) r += routeStops(route(S.leg.to, S.dest));
+  void st;
+  return r;
+}
+function pressWhere() {
+  log("Taste", "Wo bin ich? gedrückt");
+  if (S.sos) return cancelSos();
+  const p = S.person, tr = myTrain();
+  if (p.where === "station") {
+    const ok = S.dest === p.station, ls = linesAt(p.station).join(" und ");
+    return say("Du bist an der Haltestelle " + p.station + ". Hier fährt die " + ls + "." + (ok ? " Ziel erreicht." : ""),
+      p.station, ok ? "Ziel erreicht" : ls);
+  }
+  if (tr) {
+    const st = LINES[tr.line].st;
+    if (tr.state === "dwell") return say("Deine " + tr.line + " hält an " + st[tr.at] + ".", st[tr.at], tr.line + " hält hier");
+    return say("Du bist in der " + tr.line + " zwischen " + st[tr.next - tr.dir] + " und " + st[tr.next] + ".", tr.line, "→ " + st[tr.next]);
+  }
+}
+function startSos() {
+  S.sos = true;
+  log("Notfall", "Taste gehalten: Notfallkontakt wird angerufen");
+  $("output").textContent = "Notfall: Dein Notfallkontakt wird angerufen.";
+}
+function cancelSos() { S.sos = false; say("Notruf abgebrochen."); }
+
+// Kurz drücken vs. halten (nur die untere Taste hat Notfall)
+function bindButton(el, onPress, withHold) {
+  let timer = null, fired = false, down = false;
+  const watch = $("watch");
+  el.addEventListener("pointerdown", e => {
+    e.preventDefault(); down = true; fired = false; el.classList.add("down");
+    if (withHold) {
+      watch.classList.add("holding");
+      timer = setTimeout(() => { fired = true; watch.classList.remove("holding"); startSos(); }, HOLD_MS);
+    }
+  });
+  const end = ok => {
+    if (!down) return;
+    down = false; el.classList.remove("down"); clearTimeout(timer); watch.classList.remove("holding");
+    if (ok && !fired) onPress();
+  };
+  el.addEventListener("pointerup", () => end(true));
+  el.addEventListener("pointercancel", () => end(false));
+  el.addEventListener("pointerleave", () => end(false));
+  el.addEventListener("click", e => { if (e.detail === 0) onPress(); }); // Tastatur
+}
+bindButton($("btnInfo"), pressInfo, false);
+bindButton($("btnWhere"), pressWhere, true);
+
+// ---------- Texteingabe (ersetzt Spracheingabe) ----------
+$("stations").innerHTML = ALL.map(s => `<option value="${s}">`).join("");
+$("form").addEventListener("submit", e => {
+  e.preventDefault();
+  const q = $("dest").value.trim();
+  if (!q) return;
+  log("Eingabe", "„" + q + "“");
+  $("dest").value = "";
+  if (S.sos) return say("Notruf läuft. Taste drücken zum Abbrechen.");
+  const name = findStation(q);
+  if (!name) return say("Haltestelle „" + q + "“ nicht gefunden.", "Nicht gefunden", "Bitte erneut");
+  const p = S.person, tr = myTrain();
+  if (p.where === "station") {
+    if (p.station === name) return say("Du bist bereits an " + name + ".", "Schon da", name);
+    S.dest = name; S.vib = null; S.boardTrain = null;
+    const r = route(p.station, name);
+    const how = r.length > 1 ? " Mit Umstieg in " + r[0].to + "." : "";
+    return say("Ziel gespeichert: " + name + "." + how, name, "Ziel gespeichert");
+  }
+  if (tr) {
+    S.dest = name;
+    const st = LINES[tr.line].st, n = nextIdx(tr);
+    const ahead = st.filter((_, k) => (tr.dir > 0 ? k >= n : k <= n));
+    let to, msg;
+    if (ahead.includes(name)) { to = name; msg = ""; }
+    else {
+      // nächster Umsteigebahnhof in Fahrtrichtung, von dem aus das Ziel erreichbar ist
+      const order = tr.dir > 0 ? ahead : [...ahead].reverse();
+      const hub = order.find(x => isHub(x) && linesAt(x).some(l => idx(l, name) >= 0));
+      if (hub) { to = hub; msg = " Umstieg in " + hub + "."; }
+      else { to = st[n]; msg = " Das Ziel liegt in der Gegenrichtung: an der nächsten Haltestelle aussteigen."; }
+    }
+    S.leg = { line: tr.line, dir: tr.dir, to };
+    S.vib = st[n] === to && tr.state === "move" ? "alight" : (tr.state === "dwell" && st[tr.at] === to ? "alight" : null);
+    return say("Ziel gespeichert: " + name + "." + msg, name, "Ziel gespeichert");
+  }
+});
+
+// ---------- Steuerung ----------
+function play() {
+  if (S.run === "stopped") {
+    // Vorlauf: Linien füllen sich mit Zügen, damit sofort Betrieb ist
+    S.quiet = true;
+    for (let k = 0; k < 1500; k++) { S.t += 0.1; stepTrains(0.1); }
+    S.quiet = false;
+    for (const l of LINE_IDS) for (const d of [1, -1]) S.nextSpawn[l][d] -= S.t;
+    S.t = 0;
+    log("System", "Simulation gestartet an " + S.person.station);
+  } else if (S.run === "paused") log("System", "Weiter");
+  S.run = "running";
+}
+function pause() {
+  if (S.run !== "running") return;
+  S.run = "paused"; log("System", "Pausiert");
+}
+function stop() {
+  if (S.run === "stopped") return;
+  S.run = "stopped";
+  [...S.trains].forEach(removeTrain);
+  S.t = 0; resetSpawns();
+  S.person = { where: "station", station: S.home, train: null };
+  S.leg = null; S.transfer = false; S.vib = null; S.boardTrain = null; S.sos = false;
+  log("System", "Abgebrochen. Haltestelle kann gewechselt werden.");
+}
+$("play").addEventListener("click", () => (S.run === "running" ? pause() : play()));
+$("stop").addEventListener("click", stop);
+$("speed").addEventListener("change", e => { S.speed = +e.target.value; });
+$("clearLog").addEventListener("click", () => { S.log = []; renderLog(); });
+
+// ---------- Karte ----------
+const NS = "http://www.w3.org/2000/svg";
+const U = 28;
+const P = name => [POS[name][0] * U, POS[name][1] * U];
+const map = $("map");
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+{
+  const xs = Object.values(POS).map(p => p[0] * U), ys = Object.values(POS).map(p => p[1] * U);
+  const x0 = Math.min(...xs) - 150, y0 = Math.min(...ys) - 20;
+  map.setAttribute("viewBox", `${x0} ${y0} ${Math.max(...xs) + 110 - x0} ${Math.max(...ys) + 110 - y0}`);
+}
+for (const l of LINE_IDS) {
+  el("polyline", { class: "route " + l, points: LINES[l].st.map(n => P(n).join(",")).join(" ") }, map);
+}
+const trainLayer = el("g", {}, map);
+const stationG = {};
+for (const name of ALL) {
+  const [x, y] = P(name), side = POS[name][2], hub = isHub(name);
+  const term = LINE_IDS.some(l => LINES[l].ends.includes(name));
+  const g = el("g", { class: "sg" }, map);
+  el("circle", { class: "hit", cx: x, cy: y, r: 12 }, g);
+  el("circle", { class: "st" + (hub ? " ic" : ""), cx: x, cy: y, r: hub ? 8 : 5 }, g);
+  let t;
+  if (side === "d") {
+    t = el("text", { class: "lbl", x: 9, y: 4, transform: `translate(${x},${y}) rotate(45)` }, g);
+  } else {
+    const off = hub ? 16 : 13;
+    t = el("text", { class: "lbl", x: side === "r" ? x + off : x - off, y: y + 4.5, "text-anchor": side === "r" ? "start" : "end" }, g);
+  }
+  t.textContent = name;
+  if (term) t.classList.add("term");
+  if (hub) t.classList.add("ic");
+  g.addEventListener("click", () => pickStation(name));
+  stationG[name] = g;
+}
+function makeFlag(text, cls) {
+  const g = el("g", { class: "flag " + cls, visibility: "hidden" }, map);
+  const w = text.length * 7 + 12;
+  el("rect", { x: 0, y: -9, width: w, height: 18, rx: 5 }, g);
+  el("text", { x: w / 2, y: 4, "text-anchor": "middle" }, g).textContent = text;
+  g.w = w;
+  return g;
+}
+const flagDest = makeFlag("ZIEL", "dest");
+const flagXfer = makeFlag("UMSTIEG", "xfer");
+const personG = el("g", { class: "person" }, map);
+el("circle", { class: "bg", r: 11 }, personG);
+el("circle", { class: "fig", cy: -3.5, r: 3 }, personG);
+el("path", { class: "fig", d: "M-5.5 7 Q-5.5 0 0 0 Q5.5 0 5.5 7 Z" }, personG);
+
+const trainShapes = new Map();
+function addTrainShape(tr) {
+  const g = el("g", { class: "train " + tr.line }, trainLayer);
+  el("circle", { class: "body", r: 6 }, g);
+  trainShapes.set(tr.id, g);
+}
+function trainXY(tr) {
+  const st = LINES[tr.line].st;
+  const a = Math.floor(Math.min(tr.pos, st.length - 1)), b = Math.min(a + 1, st.length - 1), f = tr.pos - a;
+  const [x1, y1] = P(st[a]), [x2, y2] = P(st[b === a ? Math.max(a - 1, 0) : b]);
+  const x = b === a ? x1 : x1 + (x2 - x1) * f, y = b === a ? y1 : y1 + (y2 - y1) * f;
+  let dx = x2 - x1, dy = y2 - y1;
+  if (b === a) { dx = -dx; dy = -dy; }
+  const len = Math.hypot(dx, dy) || 1, off = 7 * tr.dir;
+  return [x - (dy / len) * off, y + (dx / len) * off];
+}
+function pickStation(name) {
+  if (S.run !== "stopped") return;
+  S.home = name;
+  S.person = { where: "station", station: name, train: null };
+  if (S.dest === name) S.dest = null;
+  log("System", "Person an " + name + " platziert");
+}
+function placeFlag(flag, name) {
+  if (!name) { flag.setAttribute("visibility", "hidden"); return; }
+  const [x, y] = P(name), side = POS[name][2];
+  let w = 80;
+  try { w = stationG[name].querySelector("text").getComputedTextLength(); } catch (e) {}
+  const off = isHub(name) ? 16 : 13;
+  let tx, ty = y;
+  if (side === "r") tx = x + off + w + 8;
+  else if (side === "l") tx = x - off - w - 8 - flag.w;
+  else { tx = x - flag.w / 2; ty = y - 24; }
+  flag.setAttribute("visibility", "visible");
+  flag.setAttribute("transform", `translate(${tx},${ty})`);
+}
+
+// ---------- Darstellung ----------
+function screenContent() {
+  if (S.sos) return { big: "Notruf", small: "Kontakt wird angerufen", hint: "Taste: abbrechen", mode: "sos" };
+  const p = S.person, tr = myTrain();
+  if (S.vib === "board") {
+    const b = trainById(S.boardTrain);
+    return { big: "Einsteigen", small: b ? b.line + " Ri. " + short(b.line, b.dir) : "", mode: "vib" };
+  }
+  if (S.vib === "alight" && S.leg) {
+    const final = S.leg.to === S.dest;
+    const atStop = tr && tr.state === "dwell" && LINES[tr.line].st[tr.at] === S.leg.to;
+    return atStop ? { big: final ? "Aussteigen" : "Umsteigen", small: S.leg.to, mode: "vib" }
+                  : { big: final ? "Gleich aussteigen" : "Gleich umsteigen", small: "Nächste: " + S.leg.to, mode: "vib" };
+  }
+  if (S.temp && performance.now() < S.temp.until) return { big: S.temp.big, small: S.temp.small };
+  if (S.dest == null) return { big: "Wohin?", small: "Ziel unten eingeben" };
+  if (p.where === "station") {
+    if (p.station === S.dest) return { big: "Ausgestiegen", small: "", hint: "Taste: Wo bin ich?" };
+    const f = firstLeg(p.station);
+    if (!f) return { big: "Warten", small: "Ziel: " + S.dest };
+    if (S.transfer) return { big: "Umsteigen", small: f.line + " Ri. " + short(f.line, f.dir) + "<br>" + gleis(f.line, f.dir, p.station), hint: "Taste: Abfahrt" };
+    return { big: "Warten", small: f.line + " Ri. " + short(f.line, f.dir), hint: "Taste: Abfahrt" };
+  }
+  if (tr && S.leg) {
+    const left = remaining(tr);
+    return { big: String(left), small: (left === 1 ? "Station" : "Stationen") + " bis " + S.dest + (S.leg.to !== S.dest ? "<br>Umstieg: " + S.leg.to : ""), hint: "Taste: nächste Haltestelle" };
+  }
+  return { big: "", small: "" };
+}
+let lastScreen = "";
+function renderScreen() {
+  const c = screenContent();
+  const lines = (c.small.match(/<br>/g) || []).length + 1;
+  const len = c.big.length;
+  const size = lines >= 3 ? (len > 13 ? " xs" : " s") : len > 15 ? " s" : len > 9 ? " m" : "";
+  const html = `<div class="big${size}">${c.big}</div>` +
+    (c.small ? `<div class="small${lines >= 3 ? " list" : ""}">${c.small}</div>` : "") +
+    (c.hint && lines < 3 ? `<div class="whint">${c.hint}</div>` : "");
+  const key = html + c.mode;
+  if (key !== lastScreen) {
+    const sc = $("screen");
+    sc.className = "screen" + (c.mode ? " " + c.mode : "");
+    sc.innerHTML = html;
+    lastScreen = key;
+  }
+  $("watch").classList.toggle("vib", !!S.vib && !S.sos && S.run !== "stopped");
+}
+function renderLog() {
+  $("log").innerHTML = S.log.map(l => `<li><span class="time">${l.time}</span><span class="type t-${l.type}">${l.type}</span><span>${l.text}</span></li>`).join("");
+}
+function renderMap() {
+  const p = S.person, tr = myTrain();
+  map.classList.toggle("pick", S.run === "stopped");
+  for (const name of ALL) {
+    stationG[name].classList.toggle("here", p.where === "station" && p.station === name);
+    stationG[name].classList.toggle("dest", name === S.dest);
+  }
+  placeFlag(flagDest, S.dest);
+  let xfer = null;
+  if (S.dest != null) {
+    if (p.where === "station" && p.station !== S.dest) { const r = route(p.station, S.dest); if (r && r.length > 1) xfer = r[0].to; }
+    else if (tr && S.leg && S.leg.to !== S.dest) xfer = S.leg.to;
+  }
+  placeFlag(flagXfer, xfer);
+  for (const t of S.trains) {
+    const g = trainShapes.get(t.id);
+    if (!g) continue;
+    const [x, y] = trainXY(t);
+    g.setAttribute("transform", `translate(${x},${y})`);
+    g.classList.toggle("mine", p.where === "train" && p.train === t.id);
+  }
+  if (p.where === "station") {
+    const [x, y] = P(p.station);
+    personG.setAttribute("visibility", "visible");
+    personG.setAttribute("transform", `translate(${x},${y})`);
+  } else personG.setAttribute("visibility", "hidden");
+}
+function renderControls() {
+  const r = S.run, p = S.person;
+  const running = r === "running";
+  $("play").querySelector("span").textContent = running ? "Pause" : r === "paused" ? "Weiter" : "Play";
+  $("play").setAttribute("aria-label", running ? "Pausieren" : "Abspielen");
+  $("playIcon").setAttribute("d", running ? "M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z" : "M7 4.5v15l12.5-7.5z");
+  $("stop").disabled = r === "stopped";
+  let hint;
+  if (r === "stopped") hint = "Klicke eine Haltestelle, um die Person zu platzieren. Ziel links eingeben, dann Play.";
+  else if (p.where === "train") hint = "Person fährt mit der " + myTrain().line + ". Die Uhr vibriert vor dem " + (S.leg && S.leg.to !== S.dest ? "Umsteigen." : "Aussteigen.");
+  else if (S.dest == null) hint = "Person wartet an " + p.station + ". Gib links ein Ziel ein.";
+  else if (p.station === S.dest) hint = "Person ist am Ziel " + S.dest + " angekommen. Neues Ziel eingeben oder abbrechen.";
+  else if (S.transfer) hint = "Person steigt an " + p.station + " um. Die Uhr vibriert, wenn die Anschlussbahn einfährt.";
+  else hint = "Person wartet an " + p.station + ". Die Uhr vibriert, wenn die richtige Bahn einfährt.";
+  if ($("maphint").textContent !== hint) $("maphint").textContent = hint;
+}
+
+// ---------- Schleife ----------
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.1, (now - last) / 1000) * S.speed;
+  last = now;
+  if (S.run === "running") { S.t += dt; stepTrains(dt); }
+  renderScreen(); renderMap(); renderControls();
+  requestAnimationFrame(loop);
+}
+renderLog();
+requestAnimationFrame(loop);
