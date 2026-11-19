@@ -28,7 +28,7 @@
             <button class="sidebtn b1" id="btnInfo" type="button" aria-label="Info-Taste. Gedrückt halten für Sprache an oder aus"></button>
             <button class="sidebtn b2" id="btnWhere" type="button" aria-label="Wo-bin-ich-Taste. Gedrückt halten für Notfall"></button>
             <div class="ring"></div>
-            <div class="case"><div class="screen" id="screen" aria-live="polite"></div><div class="mutebadge" id="muteBadge" hidden>Sprache aus</div></div>
+            <div class="case"><div class="screen" id="screen" aria-live="polite"></div><div class="mutebadge" id="muteBadge">Sprache aus</div></div>
           </div>
         </div>
         <form class="inputcard" id="form" autocomplete="off">
@@ -68,6 +68,7 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path id="playIcon" d="M7 4.5v15l12.5-7.5z"/></svg><span>Play</span>
           </button>
           <button class="btn" id="stop" type="button">Abbrechen</button>
+          <button class="btn err" id="errBtn" type="button" hidden>Fehler</button>
         </div>
       </div>
       <p class="hint" id="maphint"></p>

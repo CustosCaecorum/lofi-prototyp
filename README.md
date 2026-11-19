@@ -22,6 +22,9 @@ Alternativ: `npm start`.
 - **Untere Uhr-Taste – Wo bin ich?:** aktuelle Haltestelle oder Position in der Bahn. Gedrückt halten = Notfall.
 - **Vibration:** wenn die richtige Bahn einfährt (einsteigen), vor dem Umsteigebahnhof (umsteigen) und vor dem Ziel (aussteigen). Jede Situation hat ein eigenes Muster, siehe unten.
 - **Umsteigen:** Liegt das Ziel auf der anderen Linie, plant die Uhr den Umstieg an Scheidplatz oder Sendlinger Tor.
+- **Fehler auslösen (Wizard):** Neben „Abbrechen“ erscheint ein roter Knopf, sobald ein Fehler möglich ist:
+  „falsche Bahn“ (fremde Bahn hält am Bahnsteig), „Ausstieg verpassen“ (Bahn hält an der Umsteige-/Zielhaltestelle, ca. 6 s bei 1×)
+  und „zu früh aussteigen“ (Bahn hält an einer anderen Haltestelle). Die Uhr warnt und leitet die Person danach zum Ziel.
 - **Log:** alle Tastendrücke, Eingaben, Ausgaben der Uhr, Durchsagen und Vibrationen.
 
 ## Sprachausgabe
@@ -30,6 +33,7 @@ Gesprochen wird auf Abruf (Antworten auf die Tasten, auf die Zieleingabe und bei
 vor dem Umsteigen bzw. Aussteigen („Nächster Halt: Sendlinger Tor. Dort umsteigen in die U2 Richtung Messestadt Ost.“ /
 „Nächster Halt: Obersendling. Dort aussteigen.“). Die Ansagen sind bewusst kurz.
 
+- Beim Start ist die Sprache **aus**; Info-Taste gedrückt halten schaltet sie ein.
 - Echte Uhr verbunden → die Uhr spricht.
 - Keine Uhr (oder die Uhr hat keine deutsche Stimme) → der Mac spricht.
 

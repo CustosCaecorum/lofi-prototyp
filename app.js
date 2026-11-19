@@ -47,7 +47,8 @@ const ALL = [...new Set(LINE_IDS.flatMap(l => LINES[l].st))].sort((a, b) => a.lo
 // Zeiten in Simulations-Sekunden (bei Tempo 1× = echte Sekunden)
 const SEG = 3;          // Fahrt zwischen zwei Haltestellen
 const DWELL = 1.5;      // normaler Halt
-const DWELL_KEY = 4;    // Halt, wenn die Person ein-, aus- oder umsteigt
+const DWELL_KEY = 6;    // Halt, wenn die Person ein-, aus- oder umsteigt (= Zeit für "Fehler: Ausstieg verpassen")
+const DWELL_NEAR = 4;   // Halt, wenn die Person am Bahnsteig steht oder in der Bahn sitzt (= Zeit für die anderen Fehler-Knöpfe)
 const HEADWAY = 21;     // Takt je Linie und Richtung (7 Minuten)
 const SIM_MIN = 3;      // 3 Sim-Sekunden = 1 angezeigte Minute
 const HOLD_MS = 1200;   // so lange halten für Notfall
@@ -117,7 +118,9 @@ const S = {
   transfer: false,        // Person steht gerade beim Umsteigen
   trains: [], nextId: 1, nextSpawn: {},
   vib: null, boardTrain: null, sos: false, temp: null, log: [], quiet: false,
-  speech: true            // Sprachausgabe an/aus (dritte Uhr-Taste)
+  speech: false,          // Sprachausgabe an/aus (Info-Taste halten), am Anfang aus
+  wrongTrain: false,      // Wizard-Fehler: Person sitzt in der falschen Bahn (Warnung bei Abfahrt)
+  missed: false           // Wizard-Fehler: Person bleibt sitzen, obwohl sie aussteigen sollte
 };
 function resetSpawns() {
   S.nextSpawn = {};
@@ -193,11 +196,13 @@ function arrive(tr, i) {
       S.vib = "board"; S.boardTrain = tr.id; tr.wait = DWELL_KEY;
       log("Vibration", "Deine " + tr.line + " Richtung " + dirName(tr.line, tr.dir) + " ist da: einsteigen");
     } else {
+      tr.wait = DWELL_NEAR;
       log("Bahnsteig", tr.line + " Richtung " + dirName(tr.line, tr.dir) + " fährt ein" + (f ? " (nicht deine Bahn)" : ""));
     }
   }
   if (p.where === "train" && p.train === tr.id) {
     log("Durchsage", name);
+    tr.wait = DWELL_NEAR;
     if (S.leg && name === S.leg.to) {
       tr.wait = DWELL_KEY;
       log("Vibration", (name === S.dest ? "Jetzt aussteigen: " : "Jetzt umsteigen: ") + name);
@@ -206,6 +211,7 @@ function arrive(tr, i) {
 }
 function depart(tr) {
   const st = LINES[tr.line].st, i = tr.at, name = st[i], p = S.person;
+  let warn = null;   // Warnung, die bei dieser Abfahrt gesagt wird (Wizard-Fehler)
   if (!S.quiet) {
     if (S.vib === "board" && S.boardTrain === tr.id && p.where === "station" && p.station === name) {
       const f = firstLeg(name);
@@ -214,7 +220,8 @@ function depart(tr) {
       log("System", "Eingestiegen in " + tr.line + " Richtung " + dirName(tr.line, tr.dir));
       pulse("confirm");
     } else if (p.where === "train" && p.train === tr.id && S.leg && name === S.leg.to) {
-      alightAt(name);
+      if (S.missed) { S.missed = false; S.vib = null; warn = "Ausstieg verpasst. Nächste Haltestelle aussteigen."; }
+      else alightAt(name);
     }
   }
   const n = i + tr.dir;
@@ -229,13 +236,58 @@ function depart(tr) {
   tr.next = n; tr.state = "move";
   if (!S.quiet && p.where === "train" && p.train === tr.id) {
     log("Durchsage", "Nächster Halt: " + st[n]);
+    if (S.wrongTrain) { S.wrongTrain = false; warn = "Falsche Bahn. Nächste Haltestelle aussteigen."; }
+    if (warn && S.leg) S.leg.to = st[n];   // nach einem Fehler: an der nächsten Haltestelle raus
     if (S.leg && st[n] === S.leg.to) {
       S.vib = "alight";
       log("Vibration", (st[n] === S.dest ? "Gleich aussteigen: " : "Gleich umsteigen: ") + st[n]);
-      say(announceBefore(st[n]));
+      if (warn) { pulse("warning"); say(warn, "Falsch", "Nächste aussteigen"); }
+      else say(announceBefore(st[n]));
     }
   }
 }
+// ---------- Wizard: Fehler auslösen ----------
+// Liefert den Fehler, der gerade möglich ist (oder null). Der Knopf neben "Abbrechen" zeigt ihn an.
+const hasNext = tr => { const k = tr.at + tr.dir; return k >= 0 && k < LINES[tr.line].st.length; };
+function errorAction() {
+  if (S.run === "stopped" || S.dest == null || S.sos) return null;
+  const p = S.person, tr = myTrain();
+  if (p.where === "station") {
+    if (p.station === S.dest) return null;
+    const f = firstLeg(p.station);
+    const w = S.trains.find(t => t.state === "dwell" && LINES[t.line].st[t.at] === p.station && hasNext(t)
+      && !(f && t.line === f.line && t.dir === f.dir));
+    return w ? { label: "Fehler: falsche Bahn", run: () => wrongBoard(w) } : null;
+  }
+  if (tr && tr.state === "dwell" && S.leg && !S.wrongTrain) {   // nicht direkt nach "falsche Bahn"
+    if (LINES[tr.line].st[tr.at] === S.leg.to) {
+      return hasNext(tr) && !S.missed ? { label: "Fehler: Ausstieg verpassen", run: missExit } : null;
+    }
+    return { label: "Fehler: zu früh aussteigen", run: earlyExit };
+  }
+  return null;
+}
+function wrongBoard(tr) {
+  const p = S.person, st = LINES[tr.line].st;
+  log("Wizard", "Fehler: falsche Bahn eingestiegen (" + tr.line + " Richtung " + dirName(tr.line, tr.dir) + ")");
+  p.where = "train"; p.train = tr.id; S.vib = null; S.boardTrain = null; S.transfer = false;
+  S.leg = { line: tr.line, dir: tr.dir, to: st[tr.at + tr.dir] };
+  S.wrongTrain = true;   // die Uhr merkt es bei der Abfahrt
+}
+function missExit() {
+  log("Wizard", "Fehler: Ausstieg verpasst, Person bleibt sitzen");
+  S.missed = true;       // die Uhr merkt es bei der Abfahrt
+}
+function earlyExit() {
+  const tr = myTrain(), name = LINES[tr.line].st[tr.at];
+  log("Wizard", "Fehler: zu früh ausgestiegen in " + name);
+  alightAt(name);
+  const f = firstLeg(name);
+  pulse("warning");
+  say("Falsche Haltestelle." + (f ? " Warte auf die nächste " + f.line + " Richtung " + dirName(f.line, f.dir) + "." : ""), "Falsch", "Warten");
+}
+$("errBtn").addEventListener("click", () => { const a = errorAction(); if (a) a.run(); });
+
 // Automatische Ansage eine Station vor dem Umstieg bzw. vor dem Ziel
 function announceBefore(name) {
   if (name === S.dest) return "Nächster Halt: " + name + ". Dort aussteigen.";
@@ -458,7 +510,7 @@ function stop() {
   [...S.trains].forEach(removeTrain);
   S.t = 0; resetSpawns();
   S.person = { where: "station", station: S.home, train: null };
-  S.leg = null; S.transfer = false; S.vib = null; S.boardTrain = null; S.sos = false;
+  S.leg = null; S.transfer = false; S.vib = null; S.boardTrain = null; S.sos = false; S.wrongTrain = false; S.missed = false;
   log("System", "Abgebrochen. Haltestelle kann gewechselt werden.");
   updateVibration(performance.now());
 }
@@ -768,6 +820,9 @@ function renderControls() {
   else if (S.transfer) hint = "Person steigt an " + p.station + " um. Die Uhr vibriert, wenn die Anschlussbahn einfährt.";
   else hint = "Person wartet an " + p.station + ". Die Uhr vibriert, wenn die richtige Bahn einfährt.";
   if ($("maphint").textContent !== hint) $("maphint").textContent = hint;
+  const ea = errorAction(), eb = $("errBtn");
+  if (eb.hidden !== !ea) eb.hidden = !ea;
+  if (ea && eb.textContent !== ea.label) eb.textContent = ea.label;
 }
 
 // ---------- Schleife ----------
