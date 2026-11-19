@@ -58,18 +58,17 @@ Bei Pause stoppt die Vibration (außer Notfall).
 
 ## Mit echter Uhr (Wear OS)
 
-Dafür braucht es die watch-bridge und die Wear-App aus dem Ordner `Lo-Fi Prototyp` (Installation siehe `UHR-ANLEITUNG.md` dort).
-Mac und Uhr müssen im selben WLAN sein.
+Alles Nötige liegt im Ordner `uhr/`: fertige Uhr-App, Bridge und zwei Doppelklick-Skripte.
+Schritt-für-Schritt-Anleitung: [uhr/ANLEITUNG.md](uhr/ANLEITUNG.md).
 
-1. Im Ordner `Lo-Fi Prototyp`: `node watch-bridge/server.js` (belegt Port 3000)
-2. Wear-App auf der Uhr starten, im Bridge-Terminal erscheint `watch connected`
-3. In diesem Ordner: `npx serve -l 8080`, dann http://localhost:8080 öffnen
-4. Oben rechts über der Uhr steht „Uhr: verbunden“. Ab jetzt vibriert die echte Uhr mit.
+Kurz: einmal `uhr/Uhr-installieren.command`, danach bei jedem Test `uhr/Simulator-starten.command`
+doppelklicken und auf der Uhr die App „WoZ Watch“ öffnen. Die Uhr findet den Mac im WLAN von selbst.
 
 ## Dateien
 
 - `index.html` – Aufbau der Seite
 - `style.css` – Gestaltung
 - `app.js` – Simulation und Logik (Zeiten und Takt oben in der Datei einstellbar)
+- `uhr/` – alles für die echte Uhr (siehe oben)
 
 Takt, Fahrzeiten und Gleise sind Beispieldaten.
