@@ -47,11 +47,29 @@ const ALL = [...new Set(LINE_IDS.flatMap(l => LINES[l].st))].sort((a, b) => a.lo
 // Zeiten in Simulations-Sekunden (bei Tempo 1× = echte Sekunden)
 const SEG = 3;          // Fahrt zwischen zwei Haltestellen
 const DWELL = 1.5;      // normaler Halt
-const DWELL_KEY = 4;    // Halt, wenn die Person ein-, aus- oder umsteigt
+const DWELL_KEY = 6;    // Halt, wenn die Person ein-, aus- oder umsteigt (= Zeit für "Fehler: Ausstieg verpassen")
+const DWELL_NEAR = 4;   // Halt, wenn die Person am Bahnsteig steht oder in der Bahn sitzt (= Zeit für die anderen Fehler-Knöpfe)
 const HEADWAY = 21;     // Takt je Linie und Richtung (7 Minuten)
 const SIM_MIN = 3;      // 3 Sim-Sekunden = 1 angezeigte Minute
 const HOLD_MS = 1200;   // so lange halten für Notfall
 const TEMP_MS = 5000;   // so lange bleibt eine Antwort auf dem Display
+
+// ---------- Vibrationsmuster ----------
+// pattern: [vibrieren, Pause, vibrieren, Pause, ...] in Millisekunden
+// loop: true  = wiederholt sich, solange die Situation andauert (Schleifen am besten mit einer Pause enden lassen)
+//       false = spielt einmal
+const BOARD_PATTERN = [200, 100, 200, 100, 200, 900];   // 3 kurze Pulse
+const PATTERNS = {
+  board:    { label: "Einsteigen",  pattern: BOARD_PATTERN,                         loop: true },
+  alight:   { label: "Aussteigen",  pattern: BOARD_PATTERN,                         loop: true },  // gleich wie Einsteigen
+  transfer: { label: "Umsteigen",   pattern: [500, 200, 500, 900],                  loop: true },  // 2 mittlere Pulse
+  sos:      { label: "Notfall",     pattern: [1000, 500],                           loop: true },  // wie ein Anruf
+  confirm:  { label: "Bestätigung", pattern: [120, 80, 120],                        loop: false },
+  warning:  { label: "Warnung",     pattern: [80, 60, 80, 60, 80, 60, 80, 60, 80],  loop: false }, // schnelles Rattern
+  tick:     { label: "Quittung",    pattern: [40],                                  loop: false }
+};
+const SOS_MAX_MS = 10 * 60 * 1000;  // Sicherheitsgrenze: so lange klingelt der Notfall höchstens auf der echten Uhr
+const BRIDGE_URL = "ws://" + (location.hostname || "localhost") + ":3000/ws?role=wizard"; // watch-bridge auf dem Mac
 
 // ---------- Netz-Hilfen ----------
 const idx = (line, name) => LINES[line].st.indexOf(name);
@@ -99,7 +117,10 @@ const S = {
   leg: null,              // Teilstrecke, die gerade gefahren wird: { line, dir, to }
   transfer: false,        // Person steht gerade beim Umsteigen
   trains: [], nextId: 1, nextSpawn: {},
-  vib: null, boardTrain: null, sos: false, temp: null, log: [], quiet: false
+  vib: null, boardTrain: null, sos: false, temp: null, log: [], quiet: false,
+  speech: false,          // Sprachausgabe an/aus (Info-Taste halten), am Anfang aus
+  wrongTrain: false,      // Wizard-Fehler: Person sitzt in der falschen Bahn (Warnung bei Abfahrt)
+  missed: false           // Wizard-Fehler: Person bleibt sitzen, obwohl sie aussteigen sollte
 };
 function resetSpawns() {
   S.nextSpawn = {};
@@ -122,7 +143,8 @@ function log(type, text) {
 }
 function say(text, big, small) {
   $("output").textContent = text;
-  log("Uhr", text);
+  log("Uhr", text + (S.speech ? "" : " (stumm)"));
+  speak(text);
   if (big) S.temp = { big, small: small || "", until: performance.now() + TEMP_MS };
 }
 const trainById = id => S.trains.find(t => t.id === id);
@@ -174,11 +196,13 @@ function arrive(tr, i) {
       S.vib = "board"; S.boardTrain = tr.id; tr.wait = DWELL_KEY;
       log("Vibration", "Deine " + tr.line + " Richtung " + dirName(tr.line, tr.dir) + " ist da: einsteigen");
     } else {
+      tr.wait = DWELL_NEAR;
       log("Bahnsteig", tr.line + " Richtung " + dirName(tr.line, tr.dir) + " fährt ein" + (f ? " (nicht deine Bahn)" : ""));
     }
   }
   if (p.where === "train" && p.train === tr.id) {
     log("Durchsage", name);
+    tr.wait = DWELL_NEAR;
     if (S.leg && name === S.leg.to) {
       tr.wait = DWELL_KEY;
       log("Vibration", (name === S.dest ? "Jetzt aussteigen: " : "Jetzt umsteigen: ") + name);
@@ -187,14 +211,17 @@ function arrive(tr, i) {
 }
 function depart(tr) {
   const st = LINES[tr.line].st, i = tr.at, name = st[i], p = S.person;
+  let warn = null;   // Warnung, die bei dieser Abfahrt gesagt wird (Wizard-Fehler)
   if (!S.quiet) {
     if (S.vib === "board" && S.boardTrain === tr.id && p.where === "station" && p.station === name) {
       const f = firstLeg(name);
       p.where = "train"; p.train = tr.id; S.vib = null; S.boardTrain = null; S.transfer = false;
       S.leg = { line: tr.line, dir: tr.dir, to: f ? f.to : name };
       log("System", "Eingestiegen in " + tr.line + " Richtung " + dirName(tr.line, tr.dir));
+      pulse("confirm");
     } else if (p.where === "train" && p.train === tr.id && S.leg && name === S.leg.to) {
-      alightAt(name);
+      if (S.missed) { S.missed = false; S.vib = null; warn = "Ausstieg verpasst. Nächste Haltestelle aussteigen."; }
+      else alightAt(name);
     }
   }
   const n = i + tr.dir;
@@ -209,16 +236,69 @@ function depart(tr) {
   tr.next = n; tr.state = "move";
   if (!S.quiet && p.where === "train" && p.train === tr.id) {
     log("Durchsage", "Nächster Halt: " + st[n]);
+    if (S.wrongTrain) { S.wrongTrain = false; warn = "Falsche Bahn. Nächste Haltestelle aussteigen."; }
+    if (warn && S.leg) S.leg.to = st[n];   // nach einem Fehler: an der nächsten Haltestelle raus
     if (S.leg && st[n] === S.leg.to) {
       S.vib = "alight";
       log("Vibration", (st[n] === S.dest ? "Gleich aussteigen: " : "Gleich umsteigen: ") + st[n]);
+      if (warn) { pulse("warning"); say(warn, "Falsch", "Nächste aussteigen"); }
+      else say(announceBefore(st[n]));
     }
   }
+}
+// ---------- Wizard: Fehler auslösen ----------
+// Liefert den Fehler, der gerade möglich ist (oder null). Der Knopf neben "Abbrechen" zeigt ihn an.
+const hasNext = tr => { const k = tr.at + tr.dir; return k >= 0 && k < LINES[tr.line].st.length; };
+function errorAction() {
+  if (S.run === "stopped" || S.dest == null || S.sos) return null;
+  const p = S.person, tr = myTrain();
+  if (p.where === "station") {
+    if (p.station === S.dest) return null;
+    const f = firstLeg(p.station);
+    const w = S.trains.find(t => t.state === "dwell" && LINES[t.line].st[t.at] === p.station && hasNext(t)
+      && !(f && t.line === f.line && t.dir === f.dir));
+    return w ? { label: "Fehler: falsche Bahn", run: () => wrongBoard(w) } : null;
+  }
+  if (tr && tr.state === "dwell" && S.leg && !S.wrongTrain) {   // nicht direkt nach "falsche Bahn"
+    if (LINES[tr.line].st[tr.at] === S.leg.to) {
+      return hasNext(tr) && !S.missed ? { label: "Fehler: Ausstieg verpassen", run: missExit } : null;
+    }
+    return { label: "Fehler: zu früh aussteigen", run: earlyExit };
+  }
+  return null;
+}
+function wrongBoard(tr) {
+  const p = S.person, st = LINES[tr.line].st;
+  log("Wizard", "Fehler: falsche Bahn eingestiegen (" + tr.line + " Richtung " + dirName(tr.line, tr.dir) + ")");
+  p.where = "train"; p.train = tr.id; S.vib = null; S.boardTrain = null; S.transfer = false;
+  S.leg = { line: tr.line, dir: tr.dir, to: st[tr.at + tr.dir] };
+  S.wrongTrain = true;   // die Uhr merkt es bei der Abfahrt
+}
+function missExit() {
+  log("Wizard", "Fehler: Ausstieg verpasst, Person bleibt sitzen");
+  S.missed = true;       // die Uhr merkt es bei der Abfahrt
+}
+function earlyExit() {
+  const tr = myTrain(), name = LINES[tr.line].st[tr.at];
+  log("Wizard", "Fehler: zu früh ausgestiegen in " + name);
+  alightAt(name);
+  const f = firstLeg(name);
+  pulse("warning");
+  say("Falsche Haltestelle." + (f ? " Warte auf die nächste " + f.line + " Richtung " + dirName(f.line, f.dir) + "." : ""), "Falsch", "Warten");
+}
+$("errBtn").addEventListener("click", () => { const a = errorAction(); if (a) a.run(); });
+
+// Automatische Ansage eine Station vor dem Umstieg bzw. vor dem Ziel
+function announceBefore(name) {
+  if (name === S.dest) return "Nächster Halt: " + name + ". Dort aussteigen.";
+  const r = S.dest != null ? route(name, S.dest) : null;
+  const f = r && r[0];
+  return "Nächster Halt: " + name + ". Dort umsteigen" + (f ? " in die " + f.line + " Richtung " + dirName(f.line, f.dir) : "") + ".";
 }
 function alightAt(name) {
   const p = S.person;
   p.where = "station"; p.station = name; p.train = null; S.vib = null; S.leg = null;
-  if (name === S.dest) { S.transfer = false; log("System", "Ausgestiegen in " + name + " (Ziel)"); }
+  if (name === S.dest) { S.transfer = false; log("System", "Ausgestiegen in " + name + " (Ziel)"); pulse("confirm"); }
   else if (S.dest != null) {
     const f = firstLeg(name);
     S.transfer = true;
@@ -248,7 +328,9 @@ function eta(line, station, dir) {
 }
 function minText(line, station, d) {
   const e = eta(line, station, d);
-  return e < 0.5 ? "fährt gerade ein." : "in " + Math.max(1, Math.round(e / SIM_MIN)) + " Min.";
+  if (e < 0.5) return "fährt gerade ein.";
+  const m = Math.max(1, Math.round(e / SIM_MIN));
+  return "in " + m + (m === 1 ? " Minute." : " Minuten.");
 }
 function minShort(line, station, d) {
   const e = eta(line, station, d);
@@ -258,20 +340,21 @@ function minShort(line, station, d) {
 // ---------- Tasten ----------
 function pressInfo() {
   log("Taste", "Info gedrückt");
+  pulse("tick");
   if (S.sos) return cancelSos();
   const p = S.person, tr = myTrain();
   if (p.where === "station") {
-    const s = p.station, here = "Du bist an " + s + ".";
+    const s = p.station;
     if (S.vib === "board") {
       const b = trainById(S.boardTrain);
-      return say(here + " Das ist deine " + b.line + " Richtung " + dirName(b.line, b.dir) + ". Jetzt einsteigen.");
+      return say("Deine " + b.line + " Richtung " + dirName(b.line, b.dir) + ". Jetzt einsteigen.");
     }
-    if (S.run === "stopped") return say(here + " Noch fährt keine Bahn: Play drücken.", s, "Keine Bahn unterwegs");
+    if (S.run === "stopped") return say(s + ". Keine Bahn unterwegs.", s, "Keine Bahn unterwegs");
     const r = S.dest != null && S.dest !== s ? route(s, S.dest) : null;
     if (r) {
       const f = r[0], g = gleis(f.line, f.dir, s);
-      const xfer = r.length > 1 ? " Umstieg in " + f.to + " in die " + r[1].line + "." : "";
-      return say(here + " " + f.line + " Richtung " + dirName(f.line, f.dir) + ", " + g + ", " + minText(f.line, s, f.dir) + xfer,
+      const xfer = r.length > 1 ? " Umstieg in " + f.to + "." : "";
+      return say(f.line + " Richtung " + dirName(f.line, f.dir) + ", " + g + ", " + minText(f.line, s, f.dir) + xfer,
         s, f.line + " " + short(f.line, f.dir) + ": " + minShort(f.line, s, f.dir) + "<br>" + g);
     }
     // Ohne Ziel (oder am Ziel): alle Linien und Richtungen
@@ -281,17 +364,17 @@ function pressInfo() {
       if (k > 0) deps.push([l, -1]);
       if (k < LINES[l].st.length - 1) deps.push([l, 1]);
     }
-    const txt = deps.map(([l, d]) => l + " Richtung " + dirName(l, d) + " (" + gleis(l, d, s) + ") " + minText(l, s, d)).join(" ");
+    const txt = deps.map(([l, d]) => l + " Richtung " + dirName(l, d) + " " + minText(l, s, d)).join(" ");
     const scr = deps.map(([l, d]) => l + " " + short(l, d) + ": " + minShort(l, s, d)).join("<br>");
-    return say(here + " " + txt, s, scr);
+    return say(txt, s, scr);
   }
   if (tr) {
     const st = LINES[tr.line].st, n = st[nextIdx(tr)];
     if (S.vib === "alight" && tr.state === "dwell") return say((st[tr.at] === S.dest ? "Jetzt aussteigen: " : "Jetzt umsteigen: ") + st[tr.at] + ".");
-    if (S.dest == null || !S.leg) return say("Nächste Haltestelle: " + n + ".", n, "Nächste Haltestelle");
+    if (S.dest == null || !S.leg) return say("Nächster Halt: " + n + ".", n, "Nächste Haltestelle");
     const left = remaining(tr);
     const xfer = S.leg.to !== S.dest ? " Umstieg in " + S.leg.to + "." : "";
-    return say("Nächste Haltestelle: " + n + ". Noch " + left + (left === 1 ? " Station." : " Stationen.") + xfer,
+    return say("Nächster Halt: " + n + ". Noch " + left + (left === 1 ? " Station." : " Stationen.") + xfer,
       n, "Noch " + left + (xfer ? "<br>Umstieg: " + S.leg.to : ""));
   }
 }
@@ -304,40 +387,52 @@ function remaining(tr) {
 }
 function pressWhere() {
   log("Taste", "Wo bin ich? gedrückt");
+  pulse("tick");
   if (S.sos) return cancelSos();
   const p = S.person, tr = myTrain();
   if (p.where === "station") {
     const ok = S.dest === p.station, ls = linesAt(p.station).join(" und ");
-    return say("Du bist an der Haltestelle " + p.station + ". Hier fährt die " + ls + "." + (ok ? " Ziel erreicht." : ""),
+    return say("Du bist an " + p.station + "." + (ok ? " Ziel erreicht." : ""),
       p.station, ok ? "Ziel erreicht" : ls);
   }
   if (tr) {
     const st = LINES[tr.line].st;
     if (tr.state === "dwell") return say("Deine " + tr.line + " hält an " + st[tr.at] + ".", st[tr.at], tr.line + " hält hier");
-    return say("Du bist in der " + tr.line + " zwischen " + st[tr.next - tr.dir] + " und " + st[tr.next] + ".", tr.line, "→ " + st[tr.next]);
+    return say("In der " + tr.line + " zwischen " + st[tr.next - tr.dir] + " und " + st[tr.next] + ".", tr.line, "→ " + st[tr.next]);
   }
 }
 function startSos() {
   S.sos = true;
   log("Notfall", "Taste gehalten: Notfallkontakt wird angerufen");
-  $("output").textContent = "Notfall: Dein Notfallkontakt wird angerufen.";
+  say("Notfallkontakt wird angerufen.");
+  updateVibration(performance.now());
 }
-function cancelSos() { S.sos = false; say("Notruf abgebrochen."); }
+function cancelSos() { S.sos = false; say("Notruf abgebrochen."); updateVibration(performance.now()); }
 
-// Kurz drücken vs. halten (nur die untere Taste hat Notfall)
-function bindButton(el, onPress, withHold) {
+function toggleSpeech() {
+  log("Taste", "Info gehalten: Sprache an/aus");
+  pulse("tick");
+  if (S.sos) return cancelSos();
+  S.speech = !S.speech;
+  if (!S.speech) stopSpeech();
+  say(S.speech ? "Sprache an." : "Sprache aus.", S.speech ? "Sprache an" : "Sprache aus", "");
+}
+
+// Kurz drücken vs. halten: obere Taste halten = Sprache an/aus, untere Taste halten = Notfall
+function bindButton(el, onPress, onHold, holdClass) {
+  const cls = holdClass ? ["holding", holdClass] : ["holding"];
   let timer = null, fired = false, down = false;
   const watch = $("watch");
   el.addEventListener("pointerdown", e => {
     e.preventDefault(); down = true; fired = false; el.classList.add("down");
-    if (withHold) {
-      watch.classList.add("holding");
-      timer = setTimeout(() => { fired = true; watch.classList.remove("holding"); startSos(); }, HOLD_MS);
+    if (onHold) {
+      watch.classList.add(...cls);
+      timer = setTimeout(() => { fired = true; watch.classList.remove(...cls); onHold(); }, HOLD_MS);
     }
   });
   const end = ok => {
     if (!down) return;
-    down = false; el.classList.remove("down"); clearTimeout(timer); watch.classList.remove("holding");
+    down = false; el.classList.remove("down"); clearTimeout(timer); watch.classList.remove(...cls);
     if (ok && !fired) onPress();
   };
   el.addEventListener("pointerup", () => end(true));
@@ -345,8 +440,8 @@ function bindButton(el, onPress, withHold) {
   el.addEventListener("pointerleave", () => end(false));
   el.addEventListener("click", e => { if (e.detail === 0) onPress(); }); // Tastatur
 }
-bindButton($("btnInfo"), pressInfo, false);
-bindButton($("btnWhere"), pressWhere, true);
+bindButton($("btnInfo"), pressInfo, toggleSpeech, "hold-speech");
+bindButton($("btnWhere"), pressWhere, startSos);
 
 // ---------- Texteingabe (ersetzt Spracheingabe) ----------
 $("stations").innerHTML = ALL.map(s => `<option value="${s}">`).join("");
@@ -358,30 +453,35 @@ $("form").addEventListener("submit", e => {
   $("dest").value = "";
   if (S.sos) return say("Notruf läuft. Taste drücken zum Abbrechen.");
   const name = findStation(q);
-  if (!name) return say("Haltestelle „" + q + "“ nicht gefunden.", "Nicht gefunden", "Bitte erneut");
+  if (!name) {
+    pulse("warning");
+    return say("Haltestelle nicht gefunden.", "Nicht gefunden", "Bitte erneut");
+  }
   const p = S.person, tr = myTrain();
   if (p.where === "station") {
-    if (p.station === name) return say("Du bist bereits an " + name + ".", "Schon da", name);
+    if (p.station === name) return say("Du bist schon an " + name + ".", "Schon da", name);
     S.dest = name; S.vib = null; S.boardTrain = null;
     const r = route(p.station, name);
-    const how = r.length > 1 ? " Mit Umstieg in " + r[0].to + "." : "";
+    const how = r.length > 1 ? " Umstieg in " + r[0].to + "." : "";
+    pulse("tick");
     return say("Ziel gespeichert: " + name + "." + how, name, "Ziel gespeichert");
   }
   if (tr) {
     S.dest = name;
     const st = LINES[tr.line].st, n = nextIdx(tr);
     const ahead = st.filter((_, k) => (tr.dir > 0 ? k >= n : k <= n));
-    let to, msg;
+    let to, msg, wrong = false;
     if (ahead.includes(name)) { to = name; msg = ""; }
     else {
       // nächster Umsteigebahnhof in Fahrtrichtung, von dem aus das Ziel erreichbar ist
       const order = tr.dir > 0 ? ahead : [...ahead].reverse();
       const hub = order.find(x => isHub(x) && linesAt(x).some(l => idx(l, name) >= 0));
       if (hub) { to = hub; msg = " Umstieg in " + hub + "."; }
-      else { to = st[n]; msg = " Das Ziel liegt in der Gegenrichtung: an der nächsten Haltestelle aussteigen."; }
+      else { to = st[n]; wrong = true; msg = " Falsche Richtung: nächste Haltestelle aussteigen."; }
     }
     S.leg = { line: tr.line, dir: tr.dir, to };
     S.vib = st[n] === to && tr.state === "move" ? "alight" : (tr.state === "dwell" && st[tr.at] === to ? "alight" : null);
+    pulse(wrong ? "warning" : "tick");
     return say("Ziel gespeichert: " + name + "." + msg, name, "Ziel gespeichert");
   }
 });
@@ -402,6 +502,7 @@ function play() {
 function pause() {
   if (S.run !== "running") return;
   S.run = "paused"; log("System", "Pausiert");
+  updateVibration(performance.now());
 }
 function stop() {
   if (S.run === "stopped") return;
@@ -409,8 +510,9 @@ function stop() {
   [...S.trains].forEach(removeTrain);
   S.t = 0; resetSpawns();
   S.person = { where: "station", station: S.home, train: null };
-  S.leg = null; S.transfer = false; S.vib = null; S.boardTrain = null; S.sos = false;
+  S.leg = null; S.transfer = false; S.vib = null; S.boardTrain = null; S.sos = false; S.wrongTrain = false; S.missed = false;
   log("System", "Abgebrochen. Haltestelle kann gewechselt werden.");
+  updateVibration(performance.now());
 }
 $("play").addEventListener("click", () => (S.run === "running" ? pause() : play()));
 $("stop").addEventListener("click", stop);
@@ -509,6 +611,123 @@ function placeFlag(flag, name) {
   flag.setAttribute("transform", `translate(${tx},${ty})`);
 }
 
+// ---------- Vibration ----------
+// Schleifen ergeben sich aus dem Zustand (Bahn fährt ein, gleich aussteigen, Notfall).
+// Einmal-Muster (pulse) unterbrechen eine laufende Schleife kurz, danach läuft sie weiter.
+const V = { id: null, key: null, start: 0, shot: null, shotId: 0, shotUntil: 0 };
+const patternMs = p => p.reduce((a, b) => a + b, 0);
+function continuousKey() {
+  if (S.sos) return "sos";
+  if (S.run !== "running") return null;
+  if (S.vib === "board") return "board";
+  if (S.vib === "alight") return S.leg && S.leg.to !== S.dest ? "transfer" : "alight";
+  return null;
+}
+function pulse(key) {
+  if (S.quiet) return;
+  V.shot = key; V.shotId++;
+  V.shotUntil = performance.now() + patternMs(PATTERNS[key].pattern) + 100;
+  if (key !== "tick") log("Vibration", "Muster: " + PATTERNS[key].label);
+  updateVibration(performance.now());   // sofort senden, nicht erst im nächsten Frame
+}
+// Ist das Muster nach t Millisekunden gerade an (vibrieren) oder aus (Pause)?
+function isOn(def, t) {
+  const total = patternMs(def.pattern);
+  if (def.loop) t %= total; else if (t >= total) return false;
+  for (let i = 0; i < def.pattern.length; i++) {
+    if (t < def.pattern[i]) return i % 2 === 0;
+    t -= def.pattern[i];
+  }
+  return false;
+}
+function vibrateCmd(key) {
+  const def = PATTERNS[key];
+  return { cmd: "vibrate", label: def.label, pattern: def.pattern, continuous: def.loop, maxMs: key === "sos" ? SOS_MAX_MS : undefined };
+}
+function updateVibration(now) {
+  if (V.shot && now >= V.shotUntil) V.shot = null;
+  const key = V.shot || continuousKey();
+  const id = V.shot ? V.shot + "#" + V.shotId : key;
+  if (id !== V.id) {
+    const prev = V.key;
+    V.id = id; V.key = key; V.start = now;
+    if (key) sendToWatch(vibrateCmd(key));
+    else if (prev && PATTERNS[prev].loop) sendToWatch({ cmd: "stopVibration" });
+  }
+  $("watch").classList.toggle("vib", !!key && isOn(PATTERNS[key], now - V.start));
+}
+
+// ---------- Uhr-Verbindung (watch-bridge) ----------
+// Ohne laufende Bridge funktioniert der Simulator wie gehabt, nur ohne echte Uhr.
+const bridge = { ws: null, watches: 0, noTts: false };
+function sendToWatch(msg) {
+  if (bridge.ws && bridge.ws.readyState === WebSocket.OPEN) bridge.ws.send(JSON.stringify(msg));
+}
+function resendLoop() {
+  if (V.key && PATTERNS[V.key].loop) sendToWatch(vibrateCmd(V.key));
+}
+function connectBridge() {
+  let ws;
+  try { ws = new WebSocket(BRIDGE_URL); } catch (e) { setTimeout(connectBridge, 3000); return; }
+  ws.onopen = () => { bridge.ws = ws; renderBridge(); resendLoop(); };
+  ws.onmessage = e => {
+    let m;
+    try { m = JSON.parse(e.data); } catch (err) { return; }
+    if (m.event === "watches") {
+      const before = bridge.watches;
+      bridge.watches = m.count || 0;
+      if (bridge.watches > before) { bridge.noTts = false; resendLoop(); }   // Uhr kam neu dazu: laufende Schleife nachreichen
+      renderBridge();
+    } else if (m.event === "watch-status" && m.status === "speech-unavailable") {
+      bridge.noTts = true;                         // Uhr hat keine deutsche Stimme: ab jetzt spricht der Mac
+      log("System", "Uhr kann nicht sprechen, der Mac spricht stattdessen");
+      speakLocal(lastSpoken);
+    }
+  };
+  ws.onclose = () => {
+    if (bridge.ws === ws) bridge.ws = null;
+    bridge.watches = 0; renderBridge();
+    setTimeout(connectBridge, 3000);
+  };
+}
+function renderBridge() {
+  const el = $("bridgeStatus");
+  const on = !!bridge.ws && bridge.watches > 0;
+  el.textContent = on ? "Uhr: verbunden" : bridge.ws ? "Uhr: Bridge ok, keine Uhr" : "Uhr: nicht verbunden";
+  el.classList.toggle("on", on);
+}
+
+// ---------- Sprachausgabe ----------
+// Uhr verbunden -> die Uhr spricht. Sonst (oder ohne deutsche Stimme auf der Uhr) spricht der Mac.
+const SPEECH = { lang: "de-DE", rate: 1, pitch: 1 };
+const canSpeakLocal = "speechSynthesis" in window;
+let lastSpoken = "", germanVoice = null;
+function pickVoice() {
+  const de = speechSynthesis.getVoices().filter(v => (v.lang || "").toLowerCase().startsWith("de"));
+  germanVoice = de.find(v => v.localService) || de[0] || null;
+}
+if (canSpeakLocal) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function speak(text) {
+  if (!S.speech || S.quiet || !text) return;
+  lastSpoken = text;
+  if (bridge.ws && bridge.watches > 0 && !bridge.noTts) {
+    sendToWatch({ cmd: "speak", label: "Ansage", text, lang: SPEECH.lang, rate: SPEECH.rate, pitch: SPEECH.pitch });
+  } else speakLocal(text);
+}
+function speakLocal(text) {
+  if (!canSpeakLocal || !text) return;
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = SPEECH.lang; u.rate = SPEECH.rate; u.pitch = SPEECH.pitch;
+  if (germanVoice) u.voice = germanVoice;
+  // Chrome verschluckt manchmal eine Ansage direkt nach cancel(), deshalb kurz warten
+  if (speechSynthesis.speaking || speechSynthesis.pending) { speechSynthesis.cancel(); setTimeout(() => speechSynthesis.speak(u), 100); }
+  else speechSynthesis.speak(u);
+}
+function stopSpeech() {
+  if (canSpeakLocal) speechSynthesis.cancel();
+  sendToWatch({ cmd: "stopSpeech" });
+}
+
 // ---------- Darstellung ----------
 function screenContent() {
   if (S.sos) return { big: "Notruf", small: "Kontakt wird angerufen", hint: "Taste: abbrechen", mode: "sos" };
@@ -554,7 +773,7 @@ function renderScreen() {
     sc.innerHTML = html;
     lastScreen = key;
   }
-  $("watch").classList.toggle("vib", !!S.vib && !S.sos && S.run !== "stopped");
+  $("muteBadge").hidden = S.speech;
 }
 function renderLog() {
   $("log").innerHTML = S.log.map(l => `<li><span class="time">${l.time}</span><span class="type t-${l.type}">${l.type}</span><span>${l.text}</span></li>`).join("");
@@ -601,6 +820,9 @@ function renderControls() {
   else if (S.transfer) hint = "Person steigt an " + p.station + " um. Die Uhr vibriert, wenn die Anschlussbahn einfährt.";
   else hint = "Person wartet an " + p.station + ". Die Uhr vibriert, wenn die richtige Bahn einfährt.";
   if ($("maphint").textContent !== hint) $("maphint").textContent = hint;
+  const ea = errorAction(), eb = $("errBtn");
+  if (eb.hidden !== !ea) eb.hidden = !ea;
+  if (ea && eb.textContent !== ea.label) eb.textContent = ea.label;
 }
 
 // ---------- Schleife ----------
@@ -609,8 +831,10 @@ function loop(now) {
   const dt = Math.min(0.1, (now - last) / 1000) * S.speed;
   last = now;
   if (S.run === "running") { S.t += dt; stepTrains(dt); }
-  renderScreen(); renderMap(); renderControls();
+  renderScreen(); renderMap(); renderControls(); updateVibration(now);
   requestAnimationFrame(loop);
 }
 renderLog();
+renderBridge();
+connectBridge();
 requestAnimationFrame(loop);
