@@ -106,7 +106,6 @@ function route(from, to) {
   }
   return best;
 }
-const routeStops = r => (r ? r.reduce((s, g) => s + g.stops, 0) : 0);
 
 // ---------- Zustand ----------
 const START = "Marienplatz";
@@ -372,18 +371,15 @@ function pressInfo() {
     const st = LINES[tr.line].st, n = st[nextIdx(tr)];
     if (S.vib === "alight" && tr.state === "dwell") return say((st[tr.at] === S.dest ? "Jetzt aussteigen: " : "Jetzt umsteigen: ") + st[tr.at] + ".");
     if (S.dest == null || !S.leg) return say("Nächster Halt: " + n + ".", n, "Nächste Haltestelle");
-    const left = remaining(tr);
-    const xfer = S.leg.to !== S.dest ? " Umstieg in " + S.leg.to + "." : "";
-    return say("Nächster Halt: " + n + ". Noch " + left + (left === 1 ? " Station." : " Stationen.") + xfer,
-      n, "Noch " + left + (xfer ? "<br>Umstieg: " + S.leg.to : ""));
+    const left = remaining(tr), xfer = S.leg.to !== S.dest;
+    const count = "Noch " + left + (left === 1 ? " Station" : " Stationen");
+    return say("Nächster Halt: " + n + ". " + count + (xfer ? " bis zum Umstieg in " + S.leg.to : "") + ".",
+      n, count + (xfer ? "<br>bis Umstieg " + S.leg.to : ""));
   }
 }
+// Stationen bis zum Ende der aktuellen Teilstrecke: bis zum nächsten Umstieg, sonst bis zum Ziel
 function remaining(tr) {
-  const st = LINES[tr.line].st, n = nextIdx(tr);
-  let r = Math.abs(idx(tr.line, S.leg.to) - n) + 1;
-  if (S.leg.to !== S.dest) r += routeStops(route(S.leg.to, S.dest));
-  void st;
-  return r;
+  return Math.abs(idx(tr.line, S.leg.to) - nextIdx(tr)) + 1;
 }
 function pressWhere() {
   log("Taste", "Wo bin ich? gedrückt");
@@ -728,19 +724,53 @@ function stopSpeech() {
   sendToWatch({ cmd: "stopSpeech" });
 }
 
+// ---------- Symbole fürs Uhr-Display ----------
+// Eigene Vektor-Piktogramme (Farbe = currentColor: weiß, beim Vibrieren gelb)
+const ICONS = {
+  // Person geht zur Bahn und greift nach ihr
+  board: `<svg viewBox="0 0 100 100" aria-hidden="true">
+    <rect x="4" y="10" width="48" height="80" rx="12" fill="currentColor"/>
+    <rect x="11" y="20" width="34" height="26" rx="4" fill="#000"/>
+    <circle cx="38" cy="70" r="6" fill="#000"/>
+    <g stroke="#000" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M73 41 L68 62 M71 45 L56 50 M74 45 L84 58 M68 62 L62 86 M68 62 L82 84"/></g>
+    <g stroke="currentColor" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M71 45 L56 50 M74 45 L84 58 M68 62 L62 86 M68 62 L82 84"/>
+      <path d="M73 41 L68 62" stroke-width="15"/></g>
+    <circle cx="76" cy="25" r="10" fill="currentColor"/>
+  </svg>`,
+  // Zwei Pfeile, die sich kreuzen
+  transfer: `<svg viewBox="0 0 100 100" aria-hidden="true">
+    <path d="M6 30 H26 C46 30 50 70 72 70 H78" stroke="currentColor" stroke-width="11" fill="none" stroke-linecap="round"/>
+    <path d="M6 70 H26 C46 70 50 30 72 30 H78" stroke="#000" stroke-width="23" fill="none"/>
+    <path d="M6 70 H26 C46 70 50 30 72 30 H78" stroke="currentColor" stroke-width="11" fill="none" stroke-linecap="round"/>
+    <path d="M76 14 L96 30 L76 46 Z M76 54 L96 70 L76 86 Z" fill="currentColor"/>
+  </svg>`,
+  // Person läuft aus der offenen Tür
+  alight: `<svg viewBox="0 0 100 100" aria-hidden="true">
+    <rect x="38" y="14" width="30" height="74" fill="none" stroke="currentColor" stroke-width="6"/>
+    <path d="M64 8 L94 18 L94 84 L64 94 Z" fill="currentColor"/>
+    <circle cx="71" cy="53" r="3.5" fill="#000"/>
+    <g stroke="#000" stroke-width="15" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M46 46 L40 64 M45 49 L57 55 M44 49 L32 51 L26 59 M40 64 L28 70 L14 70 M40 64 L50 74 L50 86"/></g>
+    <g stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M46 46 L40 64 M45 49 L57 55 M44 49 L32 51 L26 59 M40 64 L28 70 L14 70 M40 64 L50 74 L50 86"/></g>
+    <circle cx="49" cy="33" r="8" fill="currentColor"/>
+  </svg>`
+};
+const ICON_LABEL = { board: "Einsteigen", transfer: "Umsteigen", alight: "Aussteigen" };
+
 // ---------- Darstellung ----------
 function screenContent() {
   if (S.sos) return { big: "Notruf", small: "Kontakt wird angerufen", hint: "Taste: abbrechen", mode: "sos" };
   const p = S.person, tr = myTrain();
   if (S.vib === "board") {
-    const b = trainById(S.boardTrain);
-    return { big: "Einsteigen", small: b ? b.line + " Ri. " + short(b.line, b.dir) : "", mode: "vib" };
+    return { icon: "board", mode: "vib" };
   }
   if (S.vib === "alight" && S.leg) {
     const final = S.leg.to === S.dest;
     const atStop = tr && tr.state === "dwell" && LINES[tr.line].st[tr.at] === S.leg.to;
-    return atStop ? { big: final ? "Aussteigen" : "Umsteigen", small: S.leg.to, mode: "vib" }
-                  : { big: final ? "Gleich aussteigen" : "Gleich umsteigen", small: "Nächste: " + S.leg.to, mode: "vib" };
+    return { icon: final ? "alight" : "transfer", num: atStop ? null : 1, mode: "vib" };
   }
   if (S.temp && performance.now() < S.temp.until) return { big: S.temp.big, small: S.temp.small };
   if (S.dest == null) return { big: "Wohin?", small: "Ziel unten eingeben" };
@@ -748,24 +778,32 @@ function screenContent() {
     if (p.station === S.dest) return { big: "Ausgestiegen", small: "", hint: "Taste: Wo bin ich?" };
     const f = firstLeg(p.station);
     if (!f) return { big: "Warten", small: "Ziel: " + S.dest };
-    if (S.transfer) return { big: "Umsteigen", small: f.line + " Ri. " + short(f.line, f.dir) + "<br>" + gleis(f.line, f.dir, p.station), hint: "Taste: Abfahrt" };
-    return { big: "Warten", small: f.line + " Ri. " + short(f.line, f.dir), hint: "Taste: Abfahrt" };
+    return { icon: "board" };   // nächste Aktion: in die richtige Bahn einsteigen
   }
   if (tr && S.leg) {
-    const left = remaining(tr);
-    return { big: String(left), small: (left === 1 ? "Station" : "Stationen") + " bis " + S.dest + (S.leg.to !== S.dest ? "<br>Umstieg: " + S.leg.to : ""), hint: "Taste: nächste Haltestelle" };
+    return { icon: S.leg.to !== S.dest ? "transfer" : "alight", num: remaining(tr) };
   }
   return { big: "", small: "" };
 }
 let lastScreen = "";
 function renderScreen() {
   const c = screenContent();
-  const lines = (c.small.match(/<br>/g) || []).length + 1;
-  const len = c.big.length;
-  const size = lines >= 3 ? (len > 13 ? " xs" : " s") : len > 15 ? " s" : len > 9 ? " m" : "";
-  const html = `<div class="big${size}">${c.big}</div>` +
-    (c.small ? `<div class="small${lines >= 3 ? " list" : ""}">${c.small}</div>` : "") +
-    (c.hint && lines < 3 ? `<div class="whint">${c.hint}</div>` : "");
+  let html;
+  if (c.icon) {
+    // Großes Symbol (+ Zahl der Stationen), kein Text
+    const hasNum = c.num != null;
+    const label = ICON_LABEL[c.icon] + (hasNum ? ", noch " + c.num + (c.num === 1 ? " Station" : " Stationen") : "");
+    html = `<div class="icon${hasNum ? " withnum" : ""}" role="img" aria-label="${label}">${ICONS[c.icon]}</div>` +
+      (hasNum ? `<div class="num" aria-hidden="true">${c.num}</div>` : "");
+  } else {
+    const small = c.small || "";
+    const lines = (small.match(/<br>/g) || []).length + 1;
+    const len = c.big.length;
+    const size = lines >= 3 ? (len > 13 ? " xs" : " s") : len > 15 ? " s" : len > 9 ? " m" : "";
+    html = `<div class="big${size}">${c.big}</div>` +
+      (small ? `<div class="small${lines >= 3 ? " list" : ""}">${small}</div>` : "") +
+      (c.hint && lines < 3 ? `<div class="whint">${c.hint}</div>` : "");
+  }
   const key = html + c.mode;
   if (key !== lastScreen) {
     const sc = $("screen");
