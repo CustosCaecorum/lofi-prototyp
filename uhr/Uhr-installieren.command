@@ -73,6 +73,8 @@ echo "     Verbunden."
 # 4) App installieren und mit der Adresse dieses Macs starten
 echo ""
 echo "4/4  Installiere die App…"
+# Frühere Versionen der App sind mit einem anderen Schlüssel signiert: erst entfernen, sonst lehnt die Uhr das Update ab
+"$ADB" -s "$ADDR" uninstall de.woz.watch >/dev/null 2>&1
 if ! "$ADB" -s "$ADDR" install -r woz-watch.apk; then
   echo "     Installation fehlgeschlagen (siehe Meldung oben)."
   pause_and_exit 1

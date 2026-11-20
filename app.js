@@ -676,8 +676,10 @@ const bridge = { ws: null, watches: 0, noTts: false };
 function sendToWatch(msg) {
   if (bridge.ws && bridge.ws.readyState === WebSocket.OPEN) bridge.ws.send(JSON.stringify(msg));
 }
+let watchScreen = null;   // zuletzt gesendeter Uhr-Bildschirm (wird einer neu verbundenen Uhr nachgereicht)
 function resendLoop() {
   if (V.key && PATTERNS[V.key].loop) sendToWatch(vibrateCmd(V.key));
+  if (watchScreen) sendToWatch(watchScreen);
 }
 function connectBridge() {
   let ws;
@@ -691,6 +693,11 @@ function connectBridge() {
       bridge.watches = m.count || 0;
       if (bridge.watches > before) { bridge.noTts = false; resendLoop(); }   // Uhr kam neu dazu: laufende Schleife nachreichen
       renderBridge();
+    } else if (m.event === "watch-status" && m.status === "button") {
+      // Tasten der echten Uhr: obere Taste = Info, untere = Notfall (halten), Display antippen = Spracheingabe (halten: Sprache an/aus)
+      if (m.button === "info") pressInfo();
+      else if (m.button === "sos") (m.hold ? startSos : pressSos)();
+      else if (m.button === "mic") (m.hold ? toggleSpeech : pressMic)();
     } else if (m.event === "watch-status" && m.status === "speech-unavailable") {
       bridge.noTts = true;                         // Uhr hat keine deutsche Stimme: ab jetzt spricht der Mac
       log("System", "Uhr kann nicht sprechen, der Mac spricht stattdessen");
@@ -844,6 +851,8 @@ function renderScreen() {
   const html = faceHtml(c);
   const key = html + c.mode;
   if (key !== lastScreen) {
+    watchScreen = { cmd: "screen", label: "Display", face: c.face, line: c.line || "", num: c.num != null ? c.num : null, mode: c.mode || "" };
+    sendToWatch(watchScreen);
     const sc = $("screen");
     sc.className = "screen" + (c.mode ? " " + c.mode : "");
     const num = c.num != null ? ", noch " + c.num + (c.num === 1 ? " Station" : " Stationen") : "";

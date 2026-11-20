@@ -45,3 +45,10 @@ Beim ersten Start lädt das Skript einmal ein kleines Paket aus dem Internet. Fe
 - `woz-watch.apk`: die Uhr-App (fertig gebaut)
 - `bridge.js`: verbindet Simulator und Uhr, liefert den Simulator aus und ruft im WLAN „hier bin ich“, damit die Uhr den Mac findet
 - `Uhr-installieren.command`, `Simulator-starten.command`: die beiden Doppelklick-Skripte
+
+## Anzeige auf der Uhr
+
+Die Uhr zeigt dieselben Bildschirme wie die gezeichnete Uhr im Simulator (Einsteigen, Umsteigen, Aussteigen,
+Stationszahl, Texte, Notruf) und lässt das Display an, solange die App „WoZ Watch" offen ist.
+Oben steht „keine Verbindung", wenn die Uhr den Mac verloren hat. Quellcode: `app/`.
+Wer die App von einer älteren Version aktualisiert: `Uhr-installieren.command` entfernt die alte App selbst.
