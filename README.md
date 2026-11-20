@@ -20,6 +20,7 @@ Alternativ: `npm start`.
 - **Play / Pause / Abbrechen:** oben rechts. Nach „Abbrechen“ kann man die Haltestelle wieder wechseln.
 - **Obere Uhr-Taste – Info:** Abfahrt und Gleis an der Haltestelle, nächste Haltestelle während der Fahrt. Gedrückt halten = Sprache an/aus (bei „aus“ steht oben auf dem Display „Sprache aus“, Antworten erscheinen weiter auf dem Display und im Log mit „(stumm)“).
 - **Untere Uhr-Taste – Wo bin ich?:** aktuelle Haltestelle oder Position in der Bahn. Gedrückt halten = Notfall.
+- **Display-Symbole:** Statt Text zeigt die Uhr große Symbole für die nächste Aktion: Einsteigen (am Bahnsteig), Umsteigen bzw. Aussteigen mit der Zahl der Stationen bis dahin (in der Bahn). Beim Vibrieren werden sie gelb.
 - **Vibration:** wenn die richtige Bahn einfährt (einsteigen), vor dem Umsteigebahnhof (umsteigen) und vor dem Ziel (aussteigen). Jede Situation hat ein eigenes Muster, siehe unten.
 - **Umsteigen:** Liegt das Ziel auf der anderen Linie, plant die Uhr den Umstieg an Scheidplatz oder Sendlinger Tor.
 - **Fehler auslösen (Wizard):** Neben „Abbrechen“ erscheint ein roter Knopf, sobald ein Fehler möglich ist:
