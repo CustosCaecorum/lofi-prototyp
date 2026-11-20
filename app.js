@@ -406,7 +406,7 @@ function startSos() {
 function cancelSos() { S.sos = false; say("Notruf abgebrochen."); updateVibration(performance.now()); }
 
 function toggleSpeech() {
-  log("Taste", "Info gehalten: Sprache an/aus");
+  log("Taste", "Spracheingabe gehalten: Sprache an/aus");
   pulse("tick");
   if (S.sos) return cancelSos();
   S.speech = !S.speech;
@@ -414,7 +414,23 @@ function toggleSpeech() {
   say(S.speech ? "Sprache an." : "Sprache aus.", S.speech ? "Sprache an" : "Sprache aus", "");
 }
 
-// Kurz drücken vs. halten: obere Taste halten = Sprache an/aus, untere Taste halten = Notfall
+// Mittlere Taste (Mikrofon): Spracheingabe – im Simulator springt der Cursor ins Eingabefeld
+function pressMic() {
+  log("Taste", "Spracheingabe gedrückt");
+  pulse("tick");
+  if (S.sos) return cancelSos();
+  const f = $("dest");
+  f.focus();
+  f.select();
+}
+
+// Untere Taste = nur Notfall: halten löst ihn aus, kurz drücken bricht einen laufenden Notruf ab
+function pressSos() {
+  if (S.sos) { log("Taste", "Notfall-Taste gedrückt"); return cancelSos(); }
+  log("Taste", "Notfall-Taste kurz gedrückt (für Notfall gedrückt halten)");
+}
+
+// Kurz drücken vs. halten: mittlere Taste halten = Sprache an/aus, untere Taste halten = Notfall
 function bindButton(el, onPress, onHold, holdClass) {
   const cls = holdClass ? ["holding", holdClass] : ["holding"];
   let timer = null, fired = false, down = false;
@@ -436,8 +452,9 @@ function bindButton(el, onPress, onHold, holdClass) {
   el.addEventListener("pointerleave", () => end(false));
   el.addEventListener("click", e => { if (e.detail === 0) onPress(); }); // Tastatur
 }
-bindButton($("btnInfo"), pressInfo, toggleSpeech, "hold-speech");
-bindButton($("btnWhere"), pressWhere, startSos);
+bindButton($("btnInfo"), pressInfo);
+bindButton($("btnMic"), pressMic, toggleSpeech, "hold-speech");
+bindButton($("btnSos"), pressSos, startSos);
 
 // ---------- Texteingabe (ersetzt Spracheingabe) ----------
 $("stations").innerHTML = ALL.map(s => `<option value="${s}">`).join("");
@@ -761,53 +778,76 @@ const ICONS = {
 const ICON_LABEL = { board: "Einsteigen", transfer: "Umsteigen", alight: "Aussteigen" };
 
 // ---------- Darstellung ----------
+// ---------- Uhr-Display nach Figma (UI-Watch, Frames „Ready for dev“) ----------
+// Alle Screens sind 416 × 416 px aufgebaut wie in Figma und werden auf die Uhrgröße skaliert.
+const LINE_COLOR = { U2: "#C4122F", U3: "#EC6C1C" };
+const WATCH_ASSET = "assets/watch/";
+// Welcher Figma-Screen gerade gilt
 function screenContent() {
-  if (S.sos) return { big: "Notruf", small: "Kontakt wird angerufen", hint: "Taste: abbrechen", mode: "sos" };
+  if (S.sos) return { face: "notfall" };
   const p = S.person, tr = myTrain();
   if (S.vib === "board") {
-    return { icon: "board", mode: "vib" };
+    const b = trainById(S.boardTrain);
+    return { face: "einsteigen", line: b ? b.line : null, mode: "vib" };
   }
   if (S.vib === "alight" && S.leg) {
     const final = S.leg.to === S.dest;
     const atStop = tr && tr.state === "dwell" && LINES[tr.line].st[tr.at] === S.leg.to;
-    return { icon: final ? "alight" : "transfer", num: atStop ? null : 1, mode: "vib" };
+    if (final) return atStop ? { face: "aussteigen", mode: "vib" } : { face: "aussteigenFz", num: 1, mode: "vib" };
+    const nx = nextLineAfter(S.leg.to);
+    return atStop ? { face: "umsteigenHst", line: nx, mode: "vib" } : { face: "umsteigenFz", line: nx, num: 1, mode: "vib" };
   }
-  if (S.temp && performance.now() < S.temp.until) return { big: S.temp.big, small: S.temp.small };
-  if (S.dest == null) return { big: "Wohin?", small: "Ziel unten eingeben" };
+  // Antwort der Uhr (Info, Wo bin ich?, Eingabe …) = Ohr-Screen
+  if (S.temp && performance.now() < S.temp.until) return { face: "info" };
+  if (S.dest == null) return { face: "idle" };
   if (p.where === "station") {
-    if (p.station === S.dest) return { big: "Ausgestiegen", small: "", hint: "Taste: Wo bin ich?" };
+    if (p.station === S.dest) return { face: "idle" };
     const f = firstLeg(p.station);
-    if (!f) return { big: "Warten", small: "Ziel: " + S.dest };
-    return { icon: "board" };   // nächste Aktion: in die richtige Bahn einsteigen
+    if (!f) return { face: "idle" };
+    return S.transfer ? { face: "umsteigenHst", line: f.line } : { face: "einsteigen", line: f.line };
   }
   if (tr && S.leg) {
-    return { icon: S.leg.to !== S.dest ? "transfer" : "alight", num: remaining(tr) };
+    if (S.leg.to !== S.dest) return { face: "umsteigenFz", line: nextLineAfter(S.leg.to), num: remaining(tr) };
+    return { face: "aussteigenFz", num: remaining(tr) };
   }
-  return { big: "", small: "" };
+  return { face: "idle" };
+}
+// Linie, in die man an der Umsteigehaltestelle wechselt
+function nextLineAfter(station) {
+  if (S.dest == null) return null;
+  const r = route(station, S.dest);
+  return r && r[0] ? r[0].line : null;
+}
+const FACE_LABEL = {
+  idle: "Bereit: Info, Spracheingabe, Notfall", einsteigen: "Einsteigen", umsteigenHst: "Umsteigen",
+  umsteigenFz: "Umsteigen", aussteigen: "Aussteigen", aussteigenFz: "Aussteigen", info: "Ansage", notfall: "Notfall"
+};
+function faceHtml(c) {
+  const img = (file, cls) => `<img class="${cls}" src="${WATCH_ASSET}${file}" alt="">`;
+  const line = c.line ? `<span class="t line">${c.line}</span>` : "";
+  const bg = c.line ? LINE_COLOR[c.line] : "#000";
+  switch (c.face) {
+    case "idle":        return `<div class="face">${img("idle.svg", "full")}</div>`;
+    case "info":        return `<div class="face">${img("info.svg", "full")}</div>`;
+    case "aussteigen":  return `<div class="face">${img("aussteigen.svg", "full")}</div>`;
+    case "einsteigen":  return `<div class="face" style="background:${bg}">${line}${img("icon-einsteigen.svg", "i-einsteigen")}</div>`;
+    case "umsteigenHst":return `<div class="face" style="background:${bg}">${line}${img("icon-umsteigen.svg", "i-umsteigen")}</div>`;
+    case "umsteigenFz": return `<div class="face" style="background:${bg}"><span class="t num-top">${c.num}</span>${line}${img("icon-umsteigen.svg", "i-umsteigen-klein")}</div>`;
+    case "aussteigenFz":return `<div class="face"><span class="t num-bottom">${c.num}</span>${img("icon-aussteigen.svg", "i-aussteigen")}</div>`;
+    case "notfall":     return `<div class="face sos"><span class="t sos-text">SOS</span>${img("icon-notfall.svg", "i-notfall")}</div>`;
+  }
+  return `<div class="face"></div>`;
 }
 let lastScreen = "";
 function renderScreen() {
   const c = screenContent();
-  let html;
-  if (c.icon) {
-    // Großes Symbol (+ Zahl der Stationen), kein Text
-    const hasNum = c.num != null;
-    const label = ICON_LABEL[c.icon] + (hasNum ? ", noch " + c.num + (c.num === 1 ? " Station" : " Stationen") : "");
-    html = `<div class="icon${hasNum ? " withnum" : ""}" role="img" aria-label="${label}">${ICONS[c.icon]}</div>` +
-      (hasNum ? `<div class="num" aria-hidden="true">${c.num}</div>` : "");
-  } else {
-    const small = c.small || "";
-    const lines = (small.match(/<br>/g) || []).length + 1;
-    const len = c.big.length;
-    const size = lines >= 3 ? (len > 13 ? " xs" : " s") : len > 15 ? " s" : len > 9 ? " m" : "";
-    html = `<div class="big${size}">${c.big}</div>` +
-      (small ? `<div class="small${lines >= 3 ? " list" : ""}">${small}</div>` : "") +
-      (c.hint && lines < 3 ? `<div class="whint">${c.hint}</div>` : "");
-  }
+  const html = faceHtml(c);
   const key = html + c.mode;
   if (key !== lastScreen) {
     const sc = $("screen");
     sc.className = "screen" + (c.mode ? " " + c.mode : "");
+    const num = c.num != null ? ", noch " + c.num + (c.num === 1 ? " Station" : " Stationen") : "";
+    sc.setAttribute("aria-label", FACE_LABEL[c.face] + (c.line ? " " + c.line : "") + num);
     sc.innerHTML = html;
     lastScreen = key;
   }

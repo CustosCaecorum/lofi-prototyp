@@ -14,6 +14,7 @@
   --danger: #D92D20;
   --play: #B5443F;
   --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-watch: "Neue Haas Grotesk Display Pro", "NeueHaasDisplay", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --font-read: "Atkinson Hyperlegible", "Inter", system-ui, sans-serif;
   color-scheme: light;
 }
@@ -37,60 +38,65 @@ button, input, select { font: inherit; color: inherit; }
 .label { margin: 0 0 6px; font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); display: block; }
 
 /* Uhr */
-.watchcard { padding: 26px 16px 16px; display: flex; flex-direction: column; gap: 44px; position: relative; }
+.watchcard { padding: 30px 16px 16px; display: flex; flex-direction: column; gap: 14px; position: relative; }
 .bridgestatus { position: absolute; top: 10px; right: 14px; margin: 0; font-size: 11px; font-weight: 600; color: var(--muted); display: flex; align-items: center; gap: 6px; }
 .bridgestatus::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
 .bridgestatus.on { color: var(--fg); }
 .bridgestatus.on::before { background: #2E9E5B; }
-.watchrow { display: flex; justify-content: center; align-items: center; gap: 18px; padding-right: 70px; }
-.btnlabels { display: flex; flex-direction: column; gap: 40px; font-size: 12px; font-weight: 600; text-align: right; color: var(--muted); padding-bottom: 8px; }
-.btnlabels small { font-weight: 500; }
-.watch { position: relative; width: 196px; height: 232px; flex: none; }
-.strap { position: absolute; left: 50%; transform: translateX(-50%); width: 118px; height: 40px; background: #2A2F3B; }
-.strap.top { top: -26px; border-radius: 12px 12px 0 0; }
-.strap.bot { bottom: -26px; border-radius: 0 0 12px 12px; }
-.case { position: relative; width: 100%; height: 100%; border-radius: 50px; padding: 11px; background: linear-gradient(160deg, #3A3F4C, #15181F); box-shadow: 0 16px 34px -18px rgba(10,14,30,.6); }
-.screen {
-  width: 100%; height: 100%; border-radius: 40px; background: #000; color: #fff; position: relative; overflow: hidden;
-  display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
-  padding: 14px 14px 30px; font-family: var(--font-read);
+.watchrow { display: flex; justify-content: center; padding: 6px 100px 0 60px; }
+/* Runde Uhr: nur der Screen, Tasten rechts am Rand */
+.watch { position: relative; width: 210px; height: 210px; flex: none; --k: calc(210 / 416); }
+.case { position: relative; width: 100%; height: 100%; border-radius: 50%; box-shadow: 0 0 0 5px #2A2F3B, 0 18px 36px -16px rgba(10,14,30,.6); }
+.screen { width: 100%; height: 100%; border-radius: 50%; background: #000; position: relative; overflow: hidden; }
+/* Figma-Screens (416 × 416) */
+.face {
+  position: absolute; left: 0; top: 0; width: 416px; height: 416px; border-radius: 999px; overflow: hidden;
+  background: #000; color: #fff; transform-origin: 0 0; transform: scale(var(--k)); box-sizing: border-box;
 }
-.big { font-size: 36px; font-weight: 700; line-height: 1.05; overflow-wrap: anywhere; hyphens: auto; }
-.big.m { font-size: 27px; } .big.s { font-size: 21px; }
-.small { font-size: 15px; color: #C9CDD8; margin-top: 8px; line-height: 1.25; }
-.small.list { font-size: 13px; line-height: 1.3; margin-top: 6px; }
-.big.xs { font-size: 19px; }
-.whint { position: absolute; bottom: 16px; left: 0; right: 0; font-size: 12px; color: #8C93A6; }
-.screen.vib .big { color: var(--signal); }
-/* Große Symbole (Einsteigen / Umsteigen / Aussteigen) + Zahl der Stationen */
-.screen .icon { width: 118px; height: 118px; color: #fff; }
-.screen .icon.withnum { width: 86px; height: 86px; }
-.screen .icon svg { width: 100%; height: 100%; display: block; }
-.screen .num { font-size: 46px; font-weight: 700; line-height: 1; margin-top: 6px; color: #fff; }
-.screen.vib .icon, .screen.vib .num { color: var(--signal); }
-.mutebadge { position: absolute; top: 24px; left: 0; right: 0; text-align: center; font-family: var(--font-read); font-size: 11px; font-weight: 700; color: #8C93A6; pointer-events: none; }
+.face img { position: absolute; display: block; max-width: none; }
+.face img.full { left: 0; top: 0; width: 416px; height: 416px; }
+.face .t { position: absolute; font-family: var(--font-watch); font-weight: 700; line-height: normal; white-space: nowrap; color: #fff; }
+.face .line { left: 99px; top: 177px; font-size: 160px; }
+.face .i-einsteigen { left: 121px; top: 43px; width: 161px; height: 144px; }
+.face .i-umsteigen { left: 143px; top: 62px; width: 129px; height: 115px; }
+.face .i-umsteigen-klein { left: 91px; top: 68px; width: 99px; height: 88px; }
+.face .num-top { left: 208px; top: 46px; font-size: 116px; }
+.face .i-aussteigen { left: 112px; top: 37px; width: 191px; height: 236px; }
+.face .num-bottom { left: 0; width: 416px; text-align: center; top: 273px; font-size: 96px; }
+.face.sos { border: 24px solid #C1121C; }
+.face .sos-text { left: 36px; top: 169px; font-size: 144px; }
+.face .i-notfall { left: 83px; top: 24px; width: 203px; height: 160px; }
+.mutebadge { margin: 0; text-align: center; font-size: 11px; font-weight: 700; color: var(--muted); }
 .mutebadge[hidden] { display: none; }
-.screen.sos { background: var(--danger); }
-.screen.sos .small, .screen.sos .whint { color: #FFE3E0; }
+/* Drei Tasten rechts neben dem runden Screen */
 .sidebtn {
-  position: absolute; left: -13px; width: 17px; height: 46px; border: 0; border-radius: 7px; cursor: pointer; padding: 0;
-  background: linear-gradient(270deg, #2B2F3A, #5A6070); touch-action: none; z-index: 2;
+  position: absolute; width: 14px; height: 40px; border: 0; border-radius: 7px; cursor: pointer; padding: 0;
+  background: linear-gradient(90deg, #2B2F3A, #5A6070); touch-action: none; z-index: 2; transform-origin: center;
 }
-.sidebtn.b1 { top: 52px; } .sidebtn.b2 { top: 124px; }
-.sidebtn:hover { background: linear-gradient(270deg, #3A3F4C, #727A8C); }
-.sidebtn:active, .sidebtn.down { transform: translateX(3px); }
+.sidebtn.b1 { left: 174px; top: 9px; transform: rotate(-45deg); }
+.sidebtn.b2 { left: 206px; top: 85px; }
+.sidebtn.b3 { left: 174px; top: 161px; transform: rotate(45deg); }
+.sidebtn:hover { background: linear-gradient(90deg, #3A3F4C, #727A8C); }
+.sidebtn.b2:active, .sidebtn.b2.down { transform: translateX(-3px); }
+.sidebtn.b1:active, .sidebtn.b1.down { transform: rotate(-45deg) translateY(2px); }
+.sidebtn.b3:active, .sidebtn.b3.down { transform: rotate(45deg) translateY(-2px); }
 .sidebtn:focus-visible, .btn:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.btnlabels { position: absolute; left: 232px; top: 0; width: 110px; height: 100%; font-size: 12px; font-weight: 600; color: var(--muted); pointer-events: none; }
+.btnlabels span { position: absolute; left: 0; line-height: 1.25; }
+.btnlabels small { display: block; font-weight: 500; }
+.btnlabels .l1 { top: 14px; left: -12px; } .btnlabels .l2 { top: 90px; } .btnlabels .l3 { top: 160px; left: -12px; }
 .ring {
-  position: absolute; inset: -8px; border-radius: 58px; padding: 5px; pointer-events: none; opacity: 0;
+  position: absolute; inset: -11px; border-radius: 50%; padding: 5px; pointer-events: none; opacity: 0;
   background: conic-gradient(var(--ring, var(--danger)) calc(var(--p) * 1%), transparent 0);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude;
 }
 .watch.holding .ring { opacity: 1; animation: fill .95s linear .25s forwards; }
-.watch.hold-speech .ring { --ring: var(--accent); }   /* Info halten = Sprache an/aus (statt Rot wie beim Notfall) */
+.watch.hold-speech .ring { --ring: var(--accent); }   /* Spracheingabe halten = Sprache an/aus (statt Rot wie beim Notfall) */
 @keyframes fill { to { --p: 100; } }
-.zz { position: absolute; top: 34px; width: 46px; height: 160px; opacity: 0; transition: opacity .2s; pointer-events: none; }
-.zz.l { right: -58px; transform: scaleX(-1); } .zz.r { right: -96px; transform: scaleX(-1); top: 54px; height: 120px; }
+/* Vibration: Uhr wackelt, Zickzack-Linien links */
+.zz { position: absolute; top: 25px; width: 46px; height: 160px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.zz.l { left: -56px; } .zz.r { left: -90px; top: 45px; height: 120px; }
 .zz polyline { fill: none; stroke: var(--signal); stroke-width: 9; }
 .watch.vib .zz { opacity: 1; animation: blink .5s steps(2) infinite; }
 .watch.vib .case { animation: buzz .09s linear infinite; }
