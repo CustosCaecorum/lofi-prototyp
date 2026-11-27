@@ -1,6 +1,6 @@
 # ÖPNV-Begleiter Simulator
 
-Prototyp für Service Design II: Eine Fahrt mit der Münchner U2 und U3 (inklusive Umstieg) durchspielen und sehen, was die Smartwatch anzeigt und wann sie vibriert. Die Eingabe läuft über Text (statt Spracheingabe), die Antworten der Uhr werden vorgelesen.
+Prototyp für Service Design II: Eine Fahrt mit der Münchner U2 und U3 (inklusive Umstieg) durchspielen und sehen, was die Smartwatch anzeigt und wann sie vibriert. Das Ziel wird per Mikrofon gesagt (oder getippt), die Antworten der Uhr werden vorgelesen.
 
 ## Starten
 
@@ -16,14 +16,17 @@ Alternativ: `npm start`.
 ## Bedienung
 
 - **Haltestelle wählen:** Solange die Simulation gestoppt ist, auf der Karte eine Haltestelle anklicken.
-- **Ziel eingeben:** Im Textfeld unter der Uhr (ersetzt die Spracheingabe).
-- **Play / Pause / Abbrechen:** oben rechts. Nach „Abbrechen“ kann man die Haltestelle wieder wechseln.
+- **Ziel eingeben:** untere Uhr-Taste drücken und das Ziel sagen (z. B. „Obersendling“ oder „Ich will zum Marienplatz“). Alternativ ins Textfeld unter der Uhr tippen.
+- **Play / Pause / Abbrechen:** oben rechts. „Abbrechen“ bricht alles ab: Fahrt, Ziel, Notruf, Zuhören, Ansage und Vibration; die Person steht wieder an der Starthaltestelle und man kann die Haltestelle wechseln.
 - **Obere Uhr-Taste – Info:** Abfahrt und Gleis an der Haltestelle, nächste Haltestelle während der Fahrt.
-- **Mittlere Uhr-Taste – Spracheingabe:** springt ins Eingabefeld (ersetzt im Simulator das Sprechen). Gedrückt halten = Sprache an/aus (bei „aus“ steht unter der Uhr „Sprache aus“, Antworten erscheinen weiter im Log mit „(stumm)“).
-- **Untere Uhr-Taste – Notfall:** gedrückt halten = Notfall, kurz drücken bricht einen laufenden Notruf ab. Wo man gerade ist, sagt die Info-Taste.
-- **Display:** runder Screen, 1:1 nach den Figma-Frames „Ready for dev“ (Datei UI-Watch): Idle, Einsteigen und Umsteigen in Linienfarbe (U2 rot, U3 orange), Umsteigen bzw. Aussteigen in der Bahn mit Zahl der Stationen, Aussteigen, Ohr bei einer Antwort der Uhr, SOS beim Notfall. Grafiken liegen in `assets/watch/`.
+- **Untere Uhr-Taste – Spracheingabe:** gedrückt halten, Ziel sagen, loslassen (wie ein Walkie-Talkie). Solange die Taste gedrückt ist, zeigt das Display das Mikrofon. Nur kurz angetippt → „Zum Sprechen Taste gedrückt halten.“ Per Tastatur: Enter startet, nochmal Enter beendet. Funktioniert in Chrome, Edge und Safari (Mikrofon erlauben). Ohne Spracherkennung springt der Cursor ins Textfeld, dann tippt der Wizard, was die Person sagt.
+- **Notfall:** beide Tasten zusammen gedrückt halten (ca. 1 s). Mit der Maus: Shift gedrückt halten und eine Taste halten. Jeder Tastendruck bricht einen laufenden Notruf ab.
+- **Ton an/aus und Stimme:** unter der Uhr (Simulator-Einstellung). Bei „Ton aus“ stehen die Antworten weiter im Log mit „(stumm)“.
+- **Display:** runder Screen, 1:1 nach den Figma-Frames „Ready for dev“ (Datei UI-Watch): Idle, Einsteigen und Umsteigen in Linienfarbe (U2 rot, U3 orange), Umsteigen bzw. Aussteigen in der Bahn mit Zahl der Stationen, Aussteigen, Ohr bei einer Antwort der Uhr, Mikrofon bei der Spracheingabe, SOS beim Notfall (SOS und Glocke etwas kleiner als in Figma). Grafiken liegen in `assets/watch/`.
 - **Vibration:** wenn die richtige Bahn einfährt (einsteigen), vor dem Umsteigebahnhof (umsteigen) und vor dem Ziel (aussteigen). Jede Situation hat ein eigenes Muster, siehe unten.
-- **Umsteigen:** Liegt das Ziel auf der anderen Linie, plant die Uhr den Umstieg an Scheidplatz oder Sendlinger Tor.
+- **Umsteigen:** Liegt das Ziel auf der anderen Linie, plant die Uhr den Umstieg an Scheidplatz oder Sendlinger Tor. Nach dem Aussteigen sagt die Uhr Anschluss, Richtung, Gleis und Besonderheiten der Haltestelle (z. B. „Rolltreppe nach oben“), auch auf Info. Fährt die Anschlussbahn ein, während diese Umstiegsansage noch läuft, gilt sie als verpasst (die Person ist noch auf dem Weg): keine Einsteige-Ansage, erst die nächste Bahn wird angesagt.
+- **Richtung:** wird immer über die Endhaltestelle angesagt („U3 Richtung Fürstenried West, Gleis 2“) – beim Speichern des Ziels, auf Info, wenn die richtige Bahn einfährt und beim Umsteigen.
+- **Besondere Infos an Haltestellen:** `STATION_INFO` oben in `app.js` (Beispieldaten, vor Ort prüfen). Annahme: Die Person läuft immer rechts, Hinweise beziehen sich auf den rechten Handlauf.
 - **Fehler auslösen (Wizard):** Neben „Abbrechen“ erscheint ein roter Knopf, sobald ein Fehler möglich ist:
   „falsche Bahn“ (fremde Bahn hält am Bahnsteig), „Ausstieg verpassen“ (Bahn hält an der Umsteige-/Zielhaltestelle, ca. 6 s bei 1×)
   und „zu früh aussteigen“ (Bahn hält an einer anderen Haltestelle). Die Uhr warnt und leitet die Person danach zum Ziel.
@@ -35,11 +38,13 @@ Gesprochen wird auf Abruf (Antworten auf die Tasten, auf die Zieleingabe und bei
 vor dem Umsteigen bzw. Aussteigen („Nächster Halt: Sendlinger Tor. Dort umsteigen in die U2 Richtung Messestadt Ost.“ /
 „Nächster Halt: Obersendling. Dort aussteigen.“). Die Ansagen sind bewusst kurz.
 
-- Beim Start ist die Sprache **aus**; Spracheingabe-Taste gedrückt halten schaltet sie ein.
+- Beim Start ist die Sprache **aus**; Knopf „Ton“ unter der Uhr schaltet sie ein.
+- Stimme: Die beste deutsche Stimme wird automatisch gewählt (Premium/Enhanced/Natural vor Google vor Standard), änderbar im Auswahlfeld daneben. Auf dem Mac klingen die Premium-Stimmen (z. B. Anna) am besten: Systemeinstellungen → Bedienungshilfen → Gesprochene Inhalte → Systemstimme → Stimmen verwalten.
+- Abkürzungen werden ausgeschrieben („St.-Martins-Platz“ → „Sankt-Martins-Platz“). Während die Uhr zuhört, spricht sie nicht.
 - Echte Uhr verbunden → die Uhr spricht.
 - Keine Uhr (oder die Uhr hat keine deutsche Stimme) → der Mac spricht.
 
-Stimme, Tempo und Tonhöhe: `SPEECH` in `app.js`.
+Sprache, Tempo und Tonhöhe: `SPEECH` in `app.js`.
 
 ## Vibrationsmuster
 
@@ -51,7 +56,7 @@ Muster = `[vibrieren, Pause, vibrieren, …]` in Millisekunden, einstellbar oben
 | Einsteigen | richtige Bahn fährt ein | Schleife | 200, 100, 200, 100, 200, 900 |
 | Aussteigen | vor/an der Zielhaltestelle | Schleife | wie Einsteigen |
 | Umsteigen | vor/an der Umsteigehaltestelle | Schleife | 500, 200, 500, 900 |
-| Notfall | untere Taste gehalten, bis eine Taste gedrückt wird | Schleife | 1000, 500 (wie ein Anruf) |
+| Notfall | beide Tasten gehalten, bis eine Taste gedrückt wird | Schleife | 1000, 500 (wie ein Anruf) |
 | Bestätigung | richtig eingestiegen, Ziel erreicht | einmal | 120, 80, 120 |
 | Warnung | Haltestelle nicht gefunden, Ziel in Gegenrichtung | einmal | 80, 60, 80, 60, 80, 60, 80, 60, 80 |
 | Quittung | Tastendruck, Ziel gespeichert | einmal | 40 |
