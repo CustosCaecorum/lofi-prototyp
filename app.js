@@ -205,7 +205,12 @@ function arrive(tr, i) {
   const p = S.person, name = LINES[tr.line].st[i];
   if (p.where === "station" && p.station === name) {
     const f = firstLeg(name);
-    if (f && f.line === tr.line && f.dir === tr.dir) {
+    if (f && f.line === tr.line && f.dir === tr.dir && S.transfer && speaking()) {
+      // Umstiegsansage läuft noch: Person ist noch auf dem Weg zum Bahnsteig, diese Bahn ist verpasst.
+      // Keine Einsteige-Ansage – erst die nächste Bahn wird angesagt.
+      tr.wait = DWELL_NEAR;
+      log("Bahnsteig", tr.line + " Richtung " + dirName(tr.line, tr.dir) + " fährt ein – Umstiegsansage läuft noch, Bahn verpasst. Person wartet auf die nächste.");
+    } else if (f && f.line === tr.line && f.dir === tr.dir) {
       S.vib = "board"; S.boardTrain = tr.id; tr.wait = DWELL_KEY;
       log("Vibration", "Deine " + tr.line + " Richtung " + dirName(tr.line, tr.dir) + " ist da: einsteigen");
       // Richtung immer über die Endhaltestelle ansagen (wie auf der Zuganzeige)
@@ -410,7 +415,7 @@ function remaining(tr) {
   return Math.abs(idx(tr.line, S.leg.to) - nextIdx(tr)) + 1;
 }
 function startSos() {
-  stopListening();
+  if (S.listening) stopListening();
   S.sos = true;
   log("Notfall", "Beide Tasten gehalten: Notfallkontakt wird angerufen");
   say("Notfallkontakt wird angerufen.");
@@ -427,57 +432,79 @@ function toggleSpeech() {
   if (S.speech) speak("Sprache an.");
 }
 
-// Untere Taste (Mikrofon): Spracheingabe. Nochmal drücken bricht das Zuhören ab.
-function pressMic() {
-  log("Taste", "Spracheingabe gedrückt");
-  pulse("tick");
-  if (S.sos) return cancelSos();
-  if (S.listening) { stopListening(); return log("Uhr", "Spracheingabe abgebrochen"); }
-  startListening();
-}
-
-// ---------- Spracheingabe (Mikrofon) ----------
+// ---------- Spracheingabe (Mikrofon): gedrückt halten, sprechen, loslassen ----------
 // Nutzt die Spracherkennung des Browsers (Chrome, Edge, Safari). Ohne Spracherkennung oder ohne
 // Mikrofon-Erlaubnis springt der Cursor ins Textfeld – dann tippt der Wizard, was die Person sagt.
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-const LISTEN_MS = 10000;   // so lange wartet die Uhr höchstens auf eine Eingabe
+const LISTEN_MAX_MS = 15000;  // Sicherheitsgrenze: so lange hört die Uhr höchstens zu
+const TAP_MS = 350;           // kürzer gedrückt = nur angetippt, nicht gesprochen
 let rec = null, listenTimer = null;
+
+// Untere Taste runter: Zuhören startet (oder laufenden Notruf abbrechen)
+function micDown() {
+  log("Taste", "Spracheingabe gedrückt");
+  pulse("tick");
+  if (S.sos) { cancelSos(); return false; }
+  if (S.listening) stopListening();
+  startListening();
+  return true;
+}
+// Untere Taste losgelassen: Zuhören beenden und das Gesagte auswerten
+function micUp(heldMs) {
+  if (!S.listening || !rec) return;   // Fallback Textfeld: Eingabe läuft bis „Senden“
+  if (heldMs < TAP_MS) {
+    stopListening();
+    return say("Zum Sprechen Taste gedrückt halten.", "Gedrückt halten", "");
+  }
+  log("Taste", "Spracheingabe losgelassen");
+  finishListening();
+}
+// Tastatur (Enter/Leertaste auf der Taste): einmal = Zuhören an, nochmal = fertig
+function micKey() {
+  if (S.listening) return rec ? finishListening() : stopListening();
+  micDown();
+}
+
 function startListening() {
   S.listening = true; S.temp = null;
   stopSpeech();                       // die Uhr soll sich nicht selbst hören
   clearTimeout(listenTimer);
-  listenTimer = setTimeout(() => { if (S.listening) { stopListening(); log("Uhr", "Keine Eingabe, Zuhören beendet"); } }, LISTEN_MS);
+  listenTimer = setTimeout(() => {
+    if (!S.listening) return;
+    log("Uhr", "Zuhören nach " + LISTEN_MAX_MS / 1000 + " s beendet");
+    rec ? finishListening() : stopListening();
+  }, LISTEN_MAX_MS);
   if (!Recognition) return typeInstead("Browser kann keine Spracherkennung");
-  let got = false, failed = false;
-  rec = new Recognition();
-  rec.lang = SPEECH.lang; rec.interimResults = false; rec.continuous = false; rec.maxAlternatives = 5;
-  rec.onresult = e => {
-    got = true;
-    const alts = [...e.results[0]].map(a => a.transcript.trim());
-    const heard = alts.find(a => findStation(a)) || alts[0];
-    stopListening();
-    log("Eingabe", "Gesprochen: „" + heard + "“");
-    setDestination(heard);
-  };
-  rec.onerror = e => {
-    if (e.error === "aborted") return;
-    failed = true;
-    if (e.error === "not-allowed" || e.error === "service-not-allowed" || e.error === "network" || e.error === "audio-capture") {
-      return typeInstead("Spracherkennung nicht verfügbar (" + e.error + ")");
-    }
-    stopListening();
-    pulse("warning");
-    say("Nicht verstanden. Bitte nochmal.", "Nicht verstanden", "");
-  };
-  rec.onend = () => {
-    if (rec) rec = null;
-    if (S.listening && !got && !failed && !$("dest").matches(":focus")) {
-      stopListening();
-      pulse("warning");
-      say("Nicht verstanden. Bitte nochmal.", "Nicht verstanden", "");
+  const r = new Recognition(), heard = [];
+  r.lang = SPEECH.lang; r.interimResults = false; r.continuous = true; r.maxAlternatives = 5;
+  r.onresult = e => {
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      if (e.results[i].isFinal) heard.push([...e.results[i]].map(a => a.transcript.trim()));
     }
   };
-  try { rec.start(); log("Uhr", "Hört zu …"); } catch (err) { typeInstead("Spracherkennung startet nicht"); }
+  r.onerror = e => {
+    if (["not-allowed", "service-not-allowed", "network", "audio-capture"].includes(e.error)) {
+      typeInstead("Spracherkennung nicht verfügbar (" + e.error + ")");
+    }
+  };
+  r.onend = () => {
+    if (rec !== r) return;            // abgebrochen oder auf Textfeld umgestiegen
+    rec = null;
+    if (!S.listening) return;
+    stopListening();
+    const full = heard.map(a => a[0]).join(" ").trim();
+    if (!full) { pulse("warning"); return say("Nicht verstanden. Bitte nochmal.", "Nicht verstanden", ""); }
+    const pick = [full, ...heard.flat()].find(c => findStation(c)) || full;
+    log("Eingabe", "Gesprochen: „" + full + "“");
+    setDestination(pick);
+  };
+  rec = r;
+  try { r.start(); log("Uhr", "Hört zu … (Taste gedrückt halten)"); }
+  catch (err) { typeInstead("Spracherkennung startet nicht"); }
+}
+// Loslassen: Erkennung sauber beenden, das Ergebnis kommt danach in onend
+function finishListening() {
+  if (rec) { try { rec.stop(); } catch (e) {} }
 }
 // Fallback: Wizard tippt ins Textfeld, die Uhr zeigt solange das Mikrofon
 function typeInstead(reason) {
@@ -485,6 +512,7 @@ function typeInstead(reason) {
   if (rec) { const r = rec; rec = null; try { r.abort(); } catch (e) {} }
   $("dest").focus(); $("dest").select();
 }
+// Abbrechen ohne Auswertung
 function stopListening() {
   S.listening = false;
   clearTimeout(listenTimer);
@@ -492,15 +520,16 @@ function stopListening() {
 }
 
 // ---------- Uhr-Tasten ----------
-// Kurz drücken: oben = Info, unten = Spracheingabe.
+// Oben = Info (beim Loslassen). Unten = Spracheingabe (gedrückt halten, sprechen, loslassen).
 // Beide Tasten zusammen gedrückt halten = Notfall (mit der Maus: Shift gedrückt halten und eine Taste halten).
 const BTN = [
-  { el: $("btnInfo"), press: pressInfo, down: false, used: false },
-  { el: $("btnMic"),  press: pressMic,  down: false, used: false }
+  { el: $("btnInfo"), down: false, used: false, t0: 0, onUp: (ms, ok) => { if (ok) pressInfo(); }, key: () => pressInfo() },
+  { el: $("btnMic"),  down: false, used: false, t0: 0, onDown: micDown, onUp: ms => micUp(ms), key: micKey }
 ];
 let both = null;   // läuft gerade „beide Tasten halten“?
 function startBoth() {
   BTN.forEach(b => { b.used = true; });   // kein Einzel-Druck mehr auslösen
+  if (S.listening) stopListening();
   if (both) return;
   $("watch").classList.add("holding");
   both = { timer: setTimeout(() => { $("watch").classList.remove("holding"); if (!S.sos) startSos(); }, HOLD_MS) };
@@ -513,19 +542,20 @@ function endBoth() {
 for (const b of BTN) {
   b.el.addEventListener("pointerdown", e => {
     e.preventDefault();
-    b.down = true; b.used = false; b.el.classList.add("down");
-    if (e.shiftKey || BTN.some(o => o !== b && o.down)) startBoth();
+    try { b.el.setPointerCapture(e.pointerId); } catch (err) {}   // Maus darf beim Halten von der Taste rutschen
+    b.down = true; b.used = false; b.t0 = performance.now(); b.el.classList.add("down");
+    if (e.shiftKey || BTN.some(o => o !== b && o.down)) return startBoth();
+    if (b.onDown && b.onDown() === false) b.used = true;
   });
   const end = ok => {
     if (!b.down) return;
     b.down = false; b.el.classList.remove("down");
     if (both) return endBoth();
-    if (ok && !b.used) b.press();
+    if (!b.used) b.onUp(performance.now() - b.t0, ok);
   };
   b.el.addEventListener("pointerup", () => end(true));
   b.el.addEventListener("pointercancel", () => end(false));
-  b.el.addEventListener("pointerleave", () => end(false));
-  b.el.addEventListener("click", e => { if (e.detail === 0) b.press(); }); // Tastatur
+  b.el.addEventListener("click", e => { if (e.detail === 0) b.key(); }); // Tastatur
 }
 
 // ---------- Ziel setzen (Spracheingabe oder Textfeld) ----------
@@ -803,7 +833,7 @@ function renderBridge() {
 // Uhr verbunden -> die Uhr spricht. Sonst (oder ohne deutsche Stimme auf der Uhr) spricht der Mac.
 const SPEECH = { lang: "de-DE", rate: 1.05, pitch: 1 };
 const canSpeakLocal = "speechSynthesis" in window;
-let lastSpoken = "", germanVoice = null;
+let lastSpoken = "", germanVoice = null, lastUtter = null;
 // Beste deutsche Stimme zuerst: Premium/Enhanced/Natural (Mac, Edge), dann Google (Chrome), dann lokale Stimmen
 function voiceScore(v) {
   let s = 0;
@@ -834,10 +864,16 @@ $("voice").addEventListener("change", e => {
 function speakable(t) {
   return t.replace(/St\.-/g, "Sankt-").replace(/\bMin\b/g, "Minuten").replace(/\bU(\d)\b/g, "U $1");
 }
+// Läuft gerade eine Ansage? Wichtig beim Umsteigen: Solange die Umstiegsansage läuft, wird keine Bahn zum Einsteigen angesagt.
+// Mac spricht: genau über onstart/onend. Uhr spricht: geschätzt aus der Textlänge (~14 Zeichen pro Sekunde).
+let speechBusyUntil = 0;
+const estimateMs = text => 800 + (text.length / (14 * SPEECH.rate)) * 1000;
+const speaking = () => S.speech && performance.now() < speechBusyUntil;
 function speak(text) {
   if (!S.speech || S.quiet || !text) return;
   text = speakable(text);
   lastSpoken = text;
+  speechBusyUntil = performance.now() + estimateMs(text);
   if (bridge.ws && bridge.watches > 0 && !bridge.noTts) {
     sendToWatch({ cmd: "speak", label: "Ansage", text, lang: SPEECH.lang, rate: SPEECH.rate, pitch: SPEECH.pitch });
   } else speakLocal(text);
@@ -847,11 +883,15 @@ function speakLocal(text) {
   const u = new SpeechSynthesisUtterance(text);
   u.lang = SPEECH.lang; u.rate = SPEECH.rate; u.pitch = SPEECH.pitch;
   if (germanVoice) u.voice = germanVoice;
+  u.onstart = () => { speechBusyUntil = performance.now() + 30000; };
+  u.onend = u.onerror = () => { if (lastUtter === u) speechBusyUntil = performance.now(); };
+  lastUtter = u;
   // Chrome verschluckt manchmal eine Ansage direkt nach cancel(), deshalb kurz warten
   if (speechSynthesis.speaking || speechSynthesis.pending) { speechSynthesis.cancel(); setTimeout(() => speechSynthesis.speak(u), 100); }
   else speechSynthesis.speak(u);
 }
 function stopSpeech() {
+  speechBusyUntil = 0; lastUtter = null;
   if (canSpeakLocal) speechSynthesis.cancel();
   sendToWatch({ cmd: "stopSpeech" });
 }
