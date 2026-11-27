@@ -27,6 +27,10 @@ Du brauchst: die Uhr, einen Mac und ein WLAN, in dem beide sind
 
 Zum Beenden das Terminal-Fenster schließen.
 
+**Stimme:** Der Simulator am Mac spricht mit der Thorsten-Stimme (Modell in `assets/tts/`, läuft ohne Internet).
+Auf der Uhr spricht Thorsten, wenn `Uhr-installieren.command` die Datei `tools/stimme/…thorsten-low.apk` gefunden
+und mitinstalliert hat; sonst nimmt die Uhr ihre eigene Stimme.
+
 Beim ersten Start lädt das Skript einmal ein kleines Paket aus dem Internet. Fehlt Node.js auf dem Mac,
 öffnet es die Download-Seite (nodejs.org, LTS-Version installieren, dann nochmal doppelklicken).
 
@@ -38,7 +42,7 @@ Beim ersten Start lädt das Skript einmal ein kleines Paket aus dem Internet. Fe
 | `Uhr-installieren.command` findet die Uhr nicht | „Debugging über WLAN“ auf der Uhr nochmal an- und ausschalten, die Adresse kann sich geändert haben. |
 | „Port 3000 ist schon belegt“ | Der Simulator läuft schon in einem anderen Terminal-Fenster: das schließen. |
 | Uhr vibriert, spricht aber nicht | Die Uhr hat keine deutsche Stimme. Dann spricht automatisch der Mac (Lautsprecher an lassen). |
-| Sprache ist aus | Im Simulator ist die Sprache am Anfang aus. Obere Uhr-Taste **gedrückt halten** schaltet sie ein. |
+| Sprache ist aus | Im Simulator ist die Sprache am Anfang an. Obere Uhr-Taste **gedrückt halten** schaltet sie aus und wieder ein. |
 
 ## Was in diesem Ordner liegt
 

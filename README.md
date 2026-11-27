@@ -38,11 +38,13 @@ Gesprochen wird auf Abruf (Antworten auf die Tasten, auf die Zieleingabe und bei
 vor dem Umsteigen bzw. Aussteigen („Nächster Halt: Sendlinger Tor. Dort umsteigen in die U2 Richtung Messestadt Ost.“ /
 „Nächster Halt: Obersendling. Dort aussteigen.“). Die Ansagen sind bewusst kurz.
 
-- Beim Start ist die Sprache **aus**; Knopf „Ton“ unter der Uhr schaltet sie ein.
-- Stimme: Die beste deutsche Stimme wird automatisch gewählt (Premium/Enhanced/Natural vor Google vor Standard), änderbar im Auswahlfeld daneben. Auf dem Mac klingen die Premium-Stimmen (z. B. Anna) am besten: Systemeinstellungen → Bedienungshilfen → Gesprochene Inhalte → Systemstimme → Stimmen verwalten.
+- Beim Start ist die Sprache **an**; Knopf „Ton“ unter der Uhr schaltet sie aus.
+- Stimme: **Thorsten** (Piper-Modell `de_DE-thorsten-medium`, Aufnahmen CC0). Jeder Satz wird live im Browser erzeugt, ohne Internet; Modell und WebAssembly-Dateien liegen in `assets/tts/` (ca. 100 MB, lädt beim Start in etwa 1 s). Bis das Modell geladen ist, spricht die Systemstimme.
+- Im Auswahlfeld daneben sind auch die deutschen Systemstimmen wählbar (Premium/Enhanced/Natural vor Google vor Standard).
 - Abkürzungen werden ausgeschrieben („St.-Martins-Platz“ → „Sankt-Martins-Platz“). Während die Uhr zuhört, spricht sie nicht.
 - Echte Uhr verbunden → die Uhr spricht.
 - Keine Uhr (oder die Uhr hat keine deutsche Stimme) → der Mac spricht.
+- Thorsten auf der Uhr: siehe `uhr/ANLEITUNG.md` (eigene Sprachausgabe-App für die Uhr, wird mitinstalliert).
 
 Sprache, Tempo und Tonhöhe: `SPEECH` in `app.js`.
 
