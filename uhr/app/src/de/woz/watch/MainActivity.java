@@ -431,6 +431,10 @@ public class MainActivity extends Activity {
         if (loop && maxMs > 0) handler.postDelayed(autoStop, maxMs);
     }
 
+    // Thorsten-Stimme (sherpa-onnx, Piper-Modell) – installiert über Uhr-installieren.command.
+    // Ist sie nicht installiert, nimmt Android von selbst die Standard-Sprachausgabe der Uhr.
+    private static final String THORSTEN_ENGINE = "com.k2fsa.sherpa.onnx.tts.engine";
+
     private void initTts() {
         tts = new TextToSpeech(getApplicationContext(), new TextToSpeech.OnInitListener() {
             @Override public void onInit(int status) {
@@ -443,7 +447,7 @@ public class MainActivity extends Activity {
                 }
                 if (connected) sendHello();
             }
-        });
+        }, THORSTEN_ENGINE);
         tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override public void onStart(String id) { handler.post(new Runnable() { @Override public void run() { send("speech-start", null); }}); }
             @Override public void onDone(String id) { handler.post(new Runnable() { @Override public void run() { send("speech-done", null); }}); }

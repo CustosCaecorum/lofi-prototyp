@@ -31,7 +31,7 @@
         </div>
         <p class="sosnote">Notfall: beide Tasten gedrückt halten<br><small>Mit der Maus: Shift + Taste halten</small></p>
         <div class="soundrow">
-          <button class="btn small" id="soundBtn" type="button" aria-pressed="false">Ton aus</button>
+          <button class="btn small on" id="soundBtn" type="button" aria-pressed="true">Ton an</button>
           <select id="voice" aria-label="Stimme der Sprachausgabe"></select>
         </div>
         <form class="inputcard" id="form" autocomplete="off">
@@ -78,6 +78,9 @@
       <div class="mapbox"><svg class="map" id="map" role="img" aria-label="Netzplan U2 und U3"></svg></div>
     </main>
   </div>
-  <script src="app.js?v=7"></script>
+  <script src="assets/tts/ort.wasm.min.js"></script>
+  <script src="assets/tts/piper_phonemize.js"></script>
+  <script src="assets/tts/thorsten.js"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>

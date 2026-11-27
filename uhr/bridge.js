@@ -29,8 +29,27 @@ const FILES = {
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
 };
 
+// Thorsten-Stimme (assets/tts/): nur Dateien mit diesen Endungen, direkt aus diesem Ordner
+const TTS_DIR = path.join(SIM_DIR, 'assets', 'tts');
+const TTS_TYPES = {
+  '.js': 'text/javascript; charset=utf-8', '.json': 'application/json',
+  '.wasm': 'application/wasm', '.onnx': 'application/octet-stream', '.data': 'application/octet-stream',
+};
+function serveTts(name, res) {
+  const type = TTS_TYPES[path.extname(name)];
+  if (!type || name !== path.basename(name)) return false;
+  const file = path.join(TTS_DIR, name);
+  fs.stat(file, (err, st) => {
+    if (err || !st.isFile()) { res.writeHead(404).end('Not found'); return; }
+    res.writeHead(200, { 'Content-Type': type, 'Content-Length': st.size, 'Cache-Control': 'max-age=86400' });
+    fs.createReadStream(file).pipe(res);
+  });
+  return true;
+}
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  if (url.pathname.startsWith('/assets/tts/') && serveTts(decodeURIComponent(url.pathname.slice(12)), res)) return;
   const entry = FILES[url.pathname];
   if (!entry) {
     res.writeHead(404).end('Not found');

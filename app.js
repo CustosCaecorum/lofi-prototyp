@@ -128,7 +128,7 @@ const S = {
   transfer: false,        // Person steht gerade beim Umsteigen
   trains: [], nextId: 1, nextSpawn: {},
   vib: null, boardTrain: null, sos: false, temp: null, log: [], quiet: false,
-  speech: false,          // Sprachausgabe an/aus (Knopf „Ton“ unter der Uhr), am Anfang aus
+  speech: true,           // Sprachausgabe an/aus (Knopf „Ton“ unter der Uhr), am Anfang an
   listening: false,       // Uhr hört gerade zu (Spracheingabe)
   wrongTrain: false,      // Wizard-Fehler: Person sitzt in der falschen Bahn (Warnung bei Abfahrt)
   missed: false           // Wizard-Fehler: Person bleibt sitzen, obwohl sie aussteigen sollte
@@ -841,6 +841,10 @@ function renderBridge() {
 const SPEECH = { lang: "de-DE", rate: 1.05, pitch: 1 };
 const canSpeakLocal = "speechSynthesis" in window;
 let lastSpoken = "", germanVoice = null, lastUtter = null;
+// Thorsten (Piper-Modell, assets/tts/thorsten.js) erzeugt jeden Satz live im Browser
+const THORSTEN = "thorsten";
+const hasThorsten = typeof Thorsten !== "undefined";
+let useThorsten = hasThorsten;
 // Beste deutsche Stimme zuerst: Premium/Enhanced/Natural (Mac, Edge), dann Google (Chrome), dann lokale Stimmen
 function voiceScore(v) {
   let s = 0;
@@ -851,22 +855,32 @@ function voiceScore(v) {
   return s;
 }
 function pickVoice() {
-  const de = speechSynthesis.getVoices().filter(v => (v.lang || "").toLowerCase().startsWith("de"))
+  const de = (canSpeakLocal ? speechSynthesis.getVoices() : []).filter(v => (v.lang || "").toLowerCase().startsWith("de"))
     .sort((a, b) => voiceScore(b) - voiceScore(a));
   let saved = "";
   try { saved = localStorage.getItem("voice") || ""; } catch (e) {}
+  useThorsten = hasThorsten && (!saved || saved === THORSTEN);
   germanVoice = de.find(v => v.name === saved) || de[0] || null;
   const sel = $("voice");
-  sel.innerHTML = de.length ? de.map(v => `<option${v === germanVoice ? " selected" : ""}>${v.name}</option>`).join("")
-    : "<option>Keine deutsche Stimme</option>";
-  sel.disabled = !de.length;
+  const opts = (hasThorsten ? [`<option value="${THORSTEN}"${useThorsten ? " selected" : ""}>Thorsten</option>`] : [])
+    .concat(de.map(v => `<option${!useThorsten && v === germanVoice ? " selected" : ""}>${v.name}</option>`));
+  sel.innerHTML = opts.length ? opts.join("") : "<option>Keine deutsche Stimme</option>";
+  sel.disabled = !opts.length;
 }
-if (canSpeakLocal) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+pickVoice();
+if (canSpeakLocal) speechSynthesis.onvoiceschanged = pickVoice;
 $("voice").addEventListener("change", e => {
-  germanVoice = speechSynthesis.getVoices().find(v => v.name === e.target.value) || germanVoice;
+  useThorsten = e.target.value === THORSTEN;
+  if (!useThorsten) germanVoice = speechSynthesis.getVoices().find(v => v.name === e.target.value) || germanVoice;
   try { localStorage.setItem("voice", e.target.value); } catch (err) {}
-  if (S.speech) speakLocal("So klingt diese Stimme.");
+  if (S.speech) { stopSpeech(); speakLocal("So klingt diese Stimme."); }
 });
+// Thorsten-Modell beim Start im Hintergrund laden; bis es fertig ist, spricht die Mac-Stimme
+if (hasThorsten) {
+  const t0 = performance.now();
+  Thorsten.load().then(() => log("System", `Stimme Thorsten bereit (${((performance.now() - t0) / 1000).toFixed(1)} s geladen)`))
+    .catch(e => { console.error(e); log("System", "Stimme Thorsten konnte nicht geladen werden – Mac-Stimme spricht"); });
+}
 // Text für die Sprachausgabe aufbereiten (Abkürzungen ausschreiben)
 function speakable(t) {
   return t.replace(/St\.-/g, "Sankt-").replace(/\bMin\b/g, "Minuten").replace(/\bU(\d)\b/g, "U $1");
@@ -886,7 +900,9 @@ function speak(text) {
   } else speakLocal(text);
 }
 function speakLocal(text) {
-  if (!canSpeakLocal || !text || S.listening) return;
+  if (!text || S.listening) return;
+  if (useThorsten && Thorsten.ready) { speakThorsten(text); return; }
+  if (!canSpeakLocal) return;
   const u = new SpeechSynthesisUtterance(text);
   u.lang = SPEECH.lang; u.rate = SPEECH.rate; u.pitch = SPEECH.pitch;
   if (germanVoice) u.voice = germanVoice;
@@ -897,8 +913,41 @@ function speakLocal(text) {
   if (speechSynthesis.speaking || speechSynthesis.pending) { speechSynthesis.cancel(); setTimeout(() => speechSynthesis.speak(u), 100); }
   else speechSynthesis.speak(u);
 }
+// Thorsten: Satz erzeugen (fertige Sätze bleiben im Speicher) und abspielen
+let audioCtx = null, thorstenSrc = null, thorstenTurn = 0;
+const thorstenCache = new Map();
+async function speakThorsten(text) {
+  const turn = ++thorstenTurn;
+  stopThorstenAudio();
+  if (canSpeakLocal) speechSynthesis.cancel();
+  audioCtx = audioCtx || new AudioContext();
+  if (audioCtx.state === "suspended") audioCtx.resume();
+  let buf = thorstenCache.get(text);
+  if (!buf) {
+    try {
+      const { samples, sampleRate } = await Thorsten.synth(text, SPEECH.rate);
+      buf = audioCtx.createBuffer(1, samples.length, sampleRate);
+      buf.copyToChannel(samples, 0);
+      if (thorstenCache.size > 200) thorstenCache.delete(thorstenCache.keys().next().value);
+      thorstenCache.set(text, buf);
+    } catch (e) { console.error(e); return; }
+  }
+  if (turn !== thorstenTurn || S.listening) return;   // inzwischen gestoppt oder neue Ansage
+  const src = audioCtx.createBufferSource();
+  src.buffer = buf; src.connect(audioCtx.destination);
+  src.onended = () => { if (thorstenSrc === src) { thorstenSrc = null; speechBusyUntil = performance.now(); } };
+  thorstenSrc = src;
+  speechBusyUntil = performance.now() + buf.duration * 1000;
+  src.start();
+}
+function stopThorstenAudio() {
+  if (!thorstenSrc) return;
+  const src = thorstenSrc; thorstenSrc = null;
+  try { src.stop(); } catch (e) {}
+}
 function stopSpeech() {
   speechBusyUntil = 0; lastUtter = null;
+  thorstenTurn++; stopThorstenAudio();
   if (canSpeakLocal) speechSynthesis.cancel();
   sendToWatch({ cmd: "stopSpeech" });
 }

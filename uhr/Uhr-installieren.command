@@ -79,6 +79,12 @@ if ! "$ADB" -s "$ADDR" install -r woz-watch.apk; then
   echo "     Installation fehlgeschlagen (siehe Meldung oben)."
   pause_and_exit 1
 fi
+# Thorsten-Stimme (sherpa-onnx) dazu installieren, falls die Datei da ist und die Uhr sie noch nicht hat
+VOICE_APK=(tools/stimme/*thorsten*.apk(N))
+if [[ -n "$VOICE_APK" ]] && ! "$ADB" -s "$ADDR" shell pm list packages 2>/dev/null | grep -q com.k2fsa.sherpa.onnx.tts.engine; then
+  echo "     Installiere die Thorsten-Stimme (ca. 90 MB, dauert etwas)…"
+  "$ADB" -s "$ADDR" install -r "${VOICE_APK[1]}" || echo "     Stimme nicht installiert – die Uhr spricht mit ihrer eigenen Stimme."
+fi
 WATCH_IP="${ADDR%%:*}"
 IFACE="$(route -n get "$WATCH_IP" 2>/dev/null | awk '/interface:/ {print $2}')"
 MAC_IP="$(ipconfig getifaddr "${IFACE:-en0}" 2>/dev/null || ipconfig getifaddr en0)"
