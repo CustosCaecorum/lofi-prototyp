@@ -1,6 +1,6 @@
 /* ÖPNV-Begleiter Simulator – U2 + U3 mit Umstieg
- * Alles läuft über Text: Eingabe ins Textfeld, Ausgabe im Ausgabefeld und im Log.
- * Uhr-Tasten: oben = Info, unten = Wo bin ich? (gedrückt halten = Notfall)
+ * Eingabe per Mikrofon (Spracherkennung im Browser) oder Textfeld, Ausgabe als Ansage, im Ausgabefeld und im Log.
+ * Uhr-Tasten: oben = Info, unten = Spracheingabe, beide zusammen gedrückt halten = Notfall
  */
 
 // ---------- Netz ----------
@@ -44,6 +44,17 @@ const POS = {
 };
 const ALL = [...new Set(LINE_IDS.flatMap(l => LINES[l].st))].sort((a, b) => a.localeCompare(b, "de"));
 
+// Besondere Infos an Haltestellen, gesagt beim Umsteigen und auf Info (BEISPIELDATEN – vor Ort prüfen!)
+// Schlüssel = Linie, in die man umsteigt. Annahme: Die Person läuft immer rechts,
+// deshalb beziehen sich Hinweise auf den rechten Handlauf (Brailleschrift am Handlauf).
+const STATION_INFO = {
+  "Scheidplatz":    { U2: "Umstieg am selben Bahnsteig, gegenüber einsteigen.",
+                      U3: "Umstieg am selben Bahnsteig, gegenüber einsteigen." },
+  "Sendlinger Tor": { U2: "Rolltreppe nach unten. Am rechten Handlauf steht das Gleis in Brailleschrift.",
+                      U3: "Rolltreppe nach oben. Am rechten Handlauf steht das Gleis in Brailleschrift." }
+};
+const stationHint = (station, line) => (STATION_INFO[station] && STATION_INFO[station][line]) || "";
+
 // Zeiten in Simulations-Sekunden (bei Tempo 1× = echte Sekunden)
 const SEG = 3;          // Fahrt zwischen zwei Haltestellen
 const DWELL = 1.5;      // normaler Halt
@@ -51,7 +62,7 @@ const DWELL_KEY = 6;    // Halt, wenn die Person ein-, aus- oder umsteigt (= Zei
 const DWELL_NEAR = 4;   // Halt, wenn die Person am Bahnsteig steht oder in der Bahn sitzt (= Zeit für die anderen Fehler-Knöpfe)
 const HEADWAY = 21;     // Takt je Linie und Richtung (7 Minuten)
 const SIM_MIN = 3;      // 3 Sim-Sekunden = 1 angezeigte Minute
-const HOLD_MS = 1200;   // so lange halten für Notfall
+const HOLD_MS = 1200;   // so lange beide Tasten halten für Notfall
 const TEMP_MS = 5000;   // so lange bleibt eine Antwort auf dem Display
 
 // ---------- Vibrationsmuster ----------
@@ -117,7 +128,8 @@ const S = {
   transfer: false,        // Person steht gerade beim Umsteigen
   trains: [], nextId: 1, nextSpawn: {},
   vib: null, boardTrain: null, sos: false, temp: null, log: [], quiet: false,
-  speech: false,          // Sprachausgabe an/aus (Info-Taste halten), am Anfang aus
+  speech: false,          // Sprachausgabe an/aus (Knopf „Ton“ unter der Uhr), am Anfang aus
+  listening: false,       // Uhr hört gerade zu (Spracheingabe)
   wrongTrain: false,      // Wizard-Fehler: Person sitzt in der falschen Bahn (Warnung bei Abfahrt)
   missed: false           // Wizard-Fehler: Person bleibt sitzen, obwohl sie aussteigen sollte
 };
@@ -153,7 +165,9 @@ function norm(s) { return s.toLowerCase().replace(/ß/g, "ss").replace(/[^a-zä�
 function findStation(q) {
   const n = norm(q);
   if (!n) return null;
-  return ALL.find(s => norm(s) === n) || ALL.find(s => norm(s).startsWith(n)) || ALL.find(s => norm(s).includes(n)) || null;
+  return ALL.find(s => norm(s) === n) || ALL.find(s => norm(s).startsWith(n)) || ALL.find(s => norm(s).includes(n))
+    // ganzer Satz gesprochen („Ich will zum Marienplatz“): längsten Haltestellennamen im Satz nehmen
+    || ALL.filter(s => n.includes(norm(s))).sort((a, b) => b.length - a.length)[0] || null;
 }
 function firstLeg(station) {
   if (S.dest == null || S.dest === station) return null;
@@ -194,6 +208,8 @@ function arrive(tr, i) {
     if (f && f.line === tr.line && f.dir === tr.dir) {
       S.vib = "board"; S.boardTrain = tr.id; tr.wait = DWELL_KEY;
       log("Vibration", "Deine " + tr.line + " Richtung " + dirName(tr.line, tr.dir) + " ist da: einsteigen");
+      // Richtung immer über die Endhaltestelle ansagen (wie auf der Zuganzeige)
+      say("Deine " + tr.line + " Richtung " + dirName(tr.line, tr.dir) + ". Einsteigen.");
     } else {
       tr.wait = DWELL_NEAR;
       log("Bahnsteig", tr.line + " Richtung " + dirName(tr.line, tr.dir) + " fährt ein" + (f ? " (nicht deine Bahn)" : ""));
@@ -220,7 +236,10 @@ function depart(tr) {
       pulse("confirm");
     } else if (p.where === "train" && p.train === tr.id && S.leg && name === S.leg.to) {
       if (S.missed) { S.missed = false; S.vib = null; warn = "Ausstieg verpasst. Nächste Haltestelle aussteigen."; }
-      else alightAt(name);
+      else {
+        alightAt(name);
+        if (S.transfer) say(transferText(name));
+      }
     }
   }
   const n = i + tr.dir;
@@ -294,6 +313,13 @@ function announceBefore(name) {
   const f = r && r[0];
   return "Nächster Halt: " + name + ". Dort umsteigen" + (f ? " in die " + f.line + " Richtung " + dirName(f.line, f.dir) : "") + ".";
 }
+// Beim Umsteigen: Anschluss mit Richtung + Besonderheiten der Haltestelle (Rolltreppe, Handlauf …)
+function transferText(name) {
+  const f = firstLeg(name);
+  if (!f) return "";
+  const hint = stationHint(name, f.line);
+  return "Umsteigen in die " + f.line + " Richtung " + dirName(f.line, f.dir) + ", " + gleis(f.line, f.dir, name) + "." + (hint ? " " + hint : "");
+}
 function alightAt(name) {
   const p = S.person;
   p.where = "station"; p.station = name; p.train = null; S.vib = null; S.leg = null;
@@ -341,6 +367,7 @@ function pressInfo() {
   log("Taste", "Info gedrückt");
   pulse("tick");
   if (S.sos) return cancelSos();
+  if (S.listening) stopListening();
   const p = S.person, tr = myTrain();
   if (p.where === "station") {
     const s = p.station;
@@ -353,7 +380,8 @@ function pressInfo() {
     if (r) {
       const f = r[0], g = gleis(f.line, f.dir, s);
       const xfer = r.length > 1 ? " Umstieg in " + f.to + "." : "";
-      return say(f.line + " Richtung " + dirName(f.line, f.dir) + ", " + g + ", " + minText(f.line, s, f.dir) + xfer,
+      const hint = S.transfer ? stationHint(s, f.line) : "";
+      return say(f.line + " Richtung " + dirName(f.line, f.dir) + ", " + g + ", " + minText(f.line, s, f.dir) + xfer + (hint ? " " + hint : ""),
         s, f.line + " " + short(f.line, f.dir) + ": " + minShort(f.line, s, f.dir) + "<br>" + g);
     }
     // Ohne Ziel (oder am Ziel): alle Linien und Richtungen
@@ -381,89 +409,137 @@ function pressInfo() {
 function remaining(tr) {
   return Math.abs(idx(tr.line, S.leg.to) - nextIdx(tr)) + 1;
 }
-function pressWhere() {
-  log("Taste", "Wo bin ich? gedrückt");
-  pulse("tick");
-  if (S.sos) return cancelSos();
-  const p = S.person, tr = myTrain();
-  if (p.where === "station") {
-    const ok = S.dest === p.station, ls = linesAt(p.station).join(" und ");
-    return say("Du bist an " + p.station + "." + (ok ? " Ziel erreicht." : ""),
-      p.station, ok ? "Ziel erreicht" : ls);
-  }
-  if (tr) {
-    const st = LINES[tr.line].st;
-    if (tr.state === "dwell") return say("Deine " + tr.line + " hält an " + st[tr.at] + ".", st[tr.at], tr.line + " hält hier");
-    return say("In der " + tr.line + " zwischen " + st[tr.next - tr.dir] + " und " + st[tr.next] + ".", tr.line, "→ " + st[tr.next]);
-  }
-}
 function startSos() {
+  stopListening();
   S.sos = true;
-  log("Notfall", "Taste gehalten: Notfallkontakt wird angerufen");
+  log("Notfall", "Beide Tasten gehalten: Notfallkontakt wird angerufen");
   say("Notfallkontakt wird angerufen.");
   updateVibration(performance.now());
 }
 function cancelSos() { S.sos = false; say("Notruf abgebrochen."); updateVibration(performance.now()); }
 
+// Sprachausgabe an/aus: Knopf „Ton“ unter der Uhr (Simulator-Einstellung, keine Uhr-Taste mehr)
 function toggleSpeech() {
-  log("Taste", "Spracheingabe gehalten: Sprache an/aus");
-  pulse("tick");
-  if (S.sos) return cancelSos();
   S.speech = !S.speech;
   if (!S.speech) stopSpeech();
-  say(S.speech ? "Sprache an." : "Sprache aus.", S.speech ? "Sprache an" : "Sprache aus", "");
+  log("System", S.speech ? "Sprachausgabe an" : "Sprachausgabe aus");
+  renderSound();
+  if (S.speech) speak("Sprache an.");
 }
 
-// Mittlere Taste (Mikrofon): Spracheingabe – im Simulator springt der Cursor ins Eingabefeld
+// Untere Taste (Mikrofon): Spracheingabe. Nochmal drücken bricht das Zuhören ab.
 function pressMic() {
   log("Taste", "Spracheingabe gedrückt");
   pulse("tick");
   if (S.sos) return cancelSos();
-  const f = $("dest");
-  f.focus();
-  f.select();
+  if (S.listening) { stopListening(); return log("Uhr", "Spracheingabe abgebrochen"); }
+  startListening();
 }
 
-// Untere Taste = nur Notfall: halten löst ihn aus, kurz drücken bricht einen laufenden Notruf ab
-function pressSos() {
-  if (S.sos) { log("Taste", "Notfall-Taste gedrückt"); return cancelSos(); }
-  log("Taste", "Notfall-Taste kurz gedrückt (für Notfall gedrückt halten)");
-}
-
-// Kurz drücken vs. halten: mittlere Taste halten = Sprache an/aus, untere Taste halten = Notfall
-function bindButton(el, onPress, onHold, holdClass) {
-  const cls = holdClass ? ["holding", holdClass] : ["holding"];
-  let timer = null, fired = false, down = false;
-  const watch = $("watch");
-  el.addEventListener("pointerdown", e => {
-    e.preventDefault(); down = true; fired = false; el.classList.add("down");
-    if (onHold) {
-      watch.classList.add(...cls);
-      timer = setTimeout(() => { fired = true; watch.classList.remove(...cls); onHold(); }, HOLD_MS);
+// ---------- Spracheingabe (Mikrofon) ----------
+// Nutzt die Spracherkennung des Browsers (Chrome, Edge, Safari). Ohne Spracherkennung oder ohne
+// Mikrofon-Erlaubnis springt der Cursor ins Textfeld – dann tippt der Wizard, was die Person sagt.
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const LISTEN_MS = 10000;   // so lange wartet die Uhr höchstens auf eine Eingabe
+let rec = null, listenTimer = null;
+function startListening() {
+  S.listening = true; S.temp = null;
+  stopSpeech();                       // die Uhr soll sich nicht selbst hören
+  clearTimeout(listenTimer);
+  listenTimer = setTimeout(() => { if (S.listening) { stopListening(); log("Uhr", "Keine Eingabe, Zuhören beendet"); } }, LISTEN_MS);
+  if (!Recognition) return typeInstead("Browser kann keine Spracherkennung");
+  let got = false, failed = false;
+  rec = new Recognition();
+  rec.lang = SPEECH.lang; rec.interimResults = false; rec.continuous = false; rec.maxAlternatives = 5;
+  rec.onresult = e => {
+    got = true;
+    const alts = [...e.results[0]].map(a => a.transcript.trim());
+    const heard = alts.find(a => findStation(a)) || alts[0];
+    stopListening();
+    log("Eingabe", "Gesprochen: „" + heard + "“");
+    setDestination(heard);
+  };
+  rec.onerror = e => {
+    if (e.error === "aborted") return;
+    failed = true;
+    if (e.error === "not-allowed" || e.error === "service-not-allowed" || e.error === "network" || e.error === "audio-capture") {
+      return typeInstead("Spracherkennung nicht verfügbar (" + e.error + ")");
     }
+    stopListening();
+    pulse("warning");
+    say("Nicht verstanden. Bitte nochmal.", "Nicht verstanden", "");
+  };
+  rec.onend = () => {
+    if (rec) rec = null;
+    if (S.listening && !got && !failed && !$("dest").matches(":focus")) {
+      stopListening();
+      pulse("warning");
+      say("Nicht verstanden. Bitte nochmal.", "Nicht verstanden", "");
+    }
+  };
+  try { rec.start(); log("Uhr", "Hört zu …"); } catch (err) { typeInstead("Spracherkennung startet nicht"); }
+}
+// Fallback: Wizard tippt ins Textfeld, die Uhr zeigt solange das Mikrofon
+function typeInstead(reason) {
+  log("System", reason + " – bitte ins Textfeld tippen");
+  if (rec) { const r = rec; rec = null; try { r.abort(); } catch (e) {} }
+  $("dest").focus(); $("dest").select();
+}
+function stopListening() {
+  S.listening = false;
+  clearTimeout(listenTimer);
+  if (rec) { const r = rec; rec = null; try { r.abort(); } catch (e) {} }
+}
+
+// ---------- Uhr-Tasten ----------
+// Kurz drücken: oben = Info, unten = Spracheingabe.
+// Beide Tasten zusammen gedrückt halten = Notfall (mit der Maus: Shift gedrückt halten und eine Taste halten).
+const BTN = [
+  { el: $("btnInfo"), press: pressInfo, down: false, used: false },
+  { el: $("btnMic"),  press: pressMic,  down: false, used: false }
+];
+let both = null;   // läuft gerade „beide Tasten halten“?
+function startBoth() {
+  BTN.forEach(b => { b.used = true; });   // kein Einzel-Druck mehr auslösen
+  if (both) return;
+  $("watch").classList.add("holding");
+  both = { timer: setTimeout(() => { $("watch").classList.remove("holding"); if (!S.sos) startSos(); }, HOLD_MS) };
+}
+function endBoth() {
+  if (!both) return;
+  clearTimeout(both.timer); $("watch").classList.remove("holding");
+  if (!BTN.some(b => b.down)) both = null;
+}
+for (const b of BTN) {
+  b.el.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    b.down = true; b.used = false; b.el.classList.add("down");
+    if (e.shiftKey || BTN.some(o => o !== b && o.down)) startBoth();
   });
   const end = ok => {
-    if (!down) return;
-    down = false; el.classList.remove("down"); clearTimeout(timer); watch.classList.remove(...cls);
-    if (ok && !fired) onPress();
+    if (!b.down) return;
+    b.down = false; b.el.classList.remove("down");
+    if (both) return endBoth();
+    if (ok && !b.used) b.press();
   };
-  el.addEventListener("pointerup", () => end(true));
-  el.addEventListener("pointercancel", () => end(false));
-  el.addEventListener("pointerleave", () => end(false));
-  el.addEventListener("click", e => { if (e.detail === 0) onPress(); }); // Tastatur
+  b.el.addEventListener("pointerup", () => end(true));
+  b.el.addEventListener("pointercancel", () => end(false));
+  b.el.addEventListener("pointerleave", () => end(false));
+  b.el.addEventListener("click", e => { if (e.detail === 0) b.press(); }); // Tastatur
 }
-bindButton($("btnInfo"), pressInfo);
-bindButton($("btnMic"), pressMic, toggleSpeech, "hold-speech");
-bindButton($("btnSos"), pressSos, startSos);
 
-// ---------- Texteingabe (ersetzt Spracheingabe) ----------
+// ---------- Ziel setzen (Spracheingabe oder Textfeld) ----------
 $("stations").innerHTML = ALL.map(s => `<option value="${s}">`).join("");
 $("form").addEventListener("submit", e => {
   e.preventDefault();
   const q = $("dest").value.trim();
   if (!q) return;
+  stopListening();
   log("Eingabe", "„" + q + "“");
   $("dest").value = "";
+  setDestination(q);
+});
+function setDestination(q) {
   if (S.sos) return say("Notruf läuft. Taste drücken zum Abbrechen.");
   const name = findStation(q);
   if (!name) {
@@ -474,10 +550,11 @@ $("form").addEventListener("submit", e => {
   if (p.where === "station") {
     if (p.station === name) return say("Du bist schon an " + name + ".", "Schon da", name);
     S.dest = name; S.vib = null; S.boardTrain = null;
-    const r = route(p.station, name);
-    const how = r.length > 1 ? " Umstieg in " + r[0].to + "." : "";
+    const r = route(p.station, name), f = r[0];
+    const dir = " " + f.line + " Richtung " + dirName(f.line, f.dir) + ", " + gleis(f.line, f.dir, p.station) + ".";
+    const how = r.length > 1 ? " Umstieg in " + f.to + "." : "";
     pulse("tick");
-    return say("Ziel gespeichert: " + name + "." + how, name, "Ziel gespeichert");
+    return say("Ziel gespeichert: " + name + "." + dir + how, name, "Ziel gespeichert");
   }
   if (tr) {
     S.dest = name;
@@ -497,7 +574,7 @@ $("form").addEventListener("submit", e => {
     pulse(wrong ? "warning" : "tick");
     return say("Ziel gespeichert: " + name + "." + msg, name, "Ziel gespeichert");
   }
-});
+}
 
 // ---------- Steuerung ----------
 function play() {
@@ -517,18 +594,30 @@ function pause() {
   S.run = "paused"; log("System", "Pausiert");
   updateVibration(performance.now());
 }
+// Abbrechen = alles abbrechen: Fahrt, Ziel, Notruf, Zuhören, Ansage, Vibration. Die Person steht wieder an der Starthaltestelle.
 function stop() {
-  if (S.run === "stopped") return;
   S.run = "stopped";
   [...S.trains].forEach(removeTrain);
   S.t = 0; resetSpawns();
   S.person = { where: "station", station: S.home, train: null };
-  S.leg = null; S.transfer = false; S.vib = null; S.boardTrain = null; S.sos = false; S.wrongTrain = false; S.missed = false;
-  log("System", "Abgebrochen. Haltestelle kann gewechselt werden.");
+  S.dest = null; S.leg = null; S.transfer = false; S.vib = null; S.boardTrain = null;
+  S.sos = false; S.temp = null; S.wrongTrain = false; S.missed = false;
+  stopListening(); stopSpeech();
+  V.shot = null;
+  $("dest").value = ""; $("dest").blur();
+  $("output").textContent = "Noch keine Ausgabe.";
+  log("System", "Abgebrochen: alles zurückgesetzt. Haltestelle kann gewechselt werden.");
   updateVibration(performance.now());
 }
 $("play").addEventListener("click", () => (S.run === "running" ? pause() : play()));
 $("stop").addEventListener("click", stop);
+$("soundBtn").addEventListener("click", toggleSpeech);
+function renderSound() {
+  const b = $("soundBtn");
+  b.textContent = S.speech ? "Ton an" : "Ton aus";
+  b.setAttribute("aria-pressed", String(S.speech));
+  b.classList.toggle("on", S.speech);
+}
 $("speed").addEventListener("change", e => { S.speed = +e.target.value; });
 $("clearLog").addEventListener("click", () => { S.log = []; renderLog(); });
 
@@ -712,23 +801,49 @@ function renderBridge() {
 
 // ---------- Sprachausgabe ----------
 // Uhr verbunden -> die Uhr spricht. Sonst (oder ohne deutsche Stimme auf der Uhr) spricht der Mac.
-const SPEECH = { lang: "de-DE", rate: 1, pitch: 1 };
+const SPEECH = { lang: "de-DE", rate: 1.05, pitch: 1 };
 const canSpeakLocal = "speechSynthesis" in window;
 let lastSpoken = "", germanVoice = null;
+// Beste deutsche Stimme zuerst: Premium/Enhanced/Natural (Mac, Edge), dann Google (Chrome), dann lokale Stimmen
+function voiceScore(v) {
+  let s = 0;
+  if (/premium|enhanced|erweitert|natural|neural|online/i.test(v.name)) s += 4;
+  if (/google/i.test(v.name)) s += 3;
+  if (/anna|petra|helena|katja|markus|yannick|conrad|amala/i.test(v.name)) s += 1;
+  if (/eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley|albert|bad news|bells|boing|bubbles|cellos|jester|organ|trinoids|whisper|zarvox/i.test(v.name)) s -= 5;
+  return s;
+}
 function pickVoice() {
-  const de = speechSynthesis.getVoices().filter(v => (v.lang || "").toLowerCase().startsWith("de"));
-  germanVoice = de.find(v => v.localService) || de[0] || null;
+  const de = speechSynthesis.getVoices().filter(v => (v.lang || "").toLowerCase().startsWith("de"))
+    .sort((a, b) => voiceScore(b) - voiceScore(a));
+  let saved = "";
+  try { saved = localStorage.getItem("voice") || ""; } catch (e) {}
+  germanVoice = de.find(v => v.name === saved) || de[0] || null;
+  const sel = $("voice");
+  sel.innerHTML = de.length ? de.map(v => `<option${v === germanVoice ? " selected" : ""}>${v.name}</option>`).join("")
+    : "<option>Keine deutsche Stimme</option>";
+  sel.disabled = !de.length;
 }
 if (canSpeakLocal) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+$("voice").addEventListener("change", e => {
+  germanVoice = speechSynthesis.getVoices().find(v => v.name === e.target.value) || germanVoice;
+  try { localStorage.setItem("voice", e.target.value); } catch (err) {}
+  if (S.speech) speakLocal("So klingt diese Stimme.");
+});
+// Text für die Sprachausgabe aufbereiten (Abkürzungen ausschreiben)
+function speakable(t) {
+  return t.replace(/St\.-/g, "Sankt-").replace(/\bMin\b/g, "Minuten").replace(/\bU(\d)\b/g, "U $1");
+}
 function speak(text) {
   if (!S.speech || S.quiet || !text) return;
+  text = speakable(text);
   lastSpoken = text;
   if (bridge.ws && bridge.watches > 0 && !bridge.noTts) {
     sendToWatch({ cmd: "speak", label: "Ansage", text, lang: SPEECH.lang, rate: SPEECH.rate, pitch: SPEECH.pitch });
   } else speakLocal(text);
 }
 function speakLocal(text) {
-  if (!canSpeakLocal || !text) return;
+  if (!canSpeakLocal || !text || S.listening) return;
   const u = new SpeechSynthesisUtterance(text);
   u.lang = SPEECH.lang; u.rate = SPEECH.rate; u.pitch = SPEECH.pitch;
   if (germanVoice) u.voice = germanVoice;
@@ -785,6 +900,7 @@ const WATCH_ASSET = "assets/watch/";
 // Welcher Figma-Screen gerade gilt
 function screenContent() {
   if (S.sos) return { face: "notfall" };
+  if (S.listening) return { face: "sprache" };
   const p = S.person, tr = myTrain();
   if (S.vib === "board") {
     const b = trainById(S.boardTrain);
@@ -819,8 +935,9 @@ function nextLineAfter(station) {
   return r && r[0] ? r[0].line : null;
 }
 const FACE_LABEL = {
-  idle: "Bereit: Info, Spracheingabe, Notfall", einsteigen: "Einsteigen", umsteigenHst: "Umsteigen",
-  umsteigenFz: "Umsteigen", aussteigen: "Aussteigen", aussteigenFz: "Aussteigen", info: "Ansage", notfall: "Notfall"
+  idle: "Bereit: Info oben, Spracheingabe unten, Notfall beide Tasten", einsteigen: "Einsteigen", umsteigenHst: "Umsteigen",
+  umsteigenFz: "Umsteigen", aussteigen: "Aussteigen", aussteigenFz: "Aussteigen", info: "Ansage", notfall: "Notfall",
+  sprache: "Spracheingabe: Uhr hört zu"
 };
 function faceHtml(c) {
   const img = (file, cls) => `<img class="${cls}" src="${WATCH_ASSET}${file}" alt="">`;
@@ -829,6 +946,7 @@ function faceHtml(c) {
   switch (c.face) {
     case "idle":        return `<div class="face">${img("idle.svg", "full")}</div>`;
     case "info":        return `<div class="face">${img("info.svg", "full")}</div>`;
+    case "sprache":     return `<div class="face">${img("spracheingabe.svg", "full")}</div>`;
     case "aussteigen":  return `<div class="face">${img("aussteigen.svg", "full")}</div>`;
     case "einsteigen":  return `<div class="face" style="background:${bg}">${line}${img("icon-einsteigen.svg", "i-einsteigen")}</div>`;
     case "umsteigenHst":return `<div class="face" style="background:${bg}">${line}${img("icon-umsteigen.svg", "i-umsteigen")}</div>`;
@@ -851,7 +969,6 @@ function renderScreen() {
     sc.innerHTML = html;
     lastScreen = key;
   }
-  $("muteBadge").hidden = S.speech;
 }
 function renderLog() {
   $("log").innerHTML = S.log.map(l => `<li><span class="time">${l.time}</span><span class="type t-${l.type}">${l.type}</span><span>${l.text}</span></li>`).join("");
@@ -889,11 +1006,10 @@ function renderControls() {
   $("play").querySelector("span").textContent = running ? "Pause" : r === "paused" ? "Weiter" : "Play";
   $("play").setAttribute("aria-label", running ? "Pausieren" : "Abspielen");
   $("playIcon").setAttribute("d", running ? "M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z" : "M7 4.5v15l12.5-7.5z");
-  $("stop").disabled = r === "stopped";
   let hint;
-  if (r === "stopped") hint = "Klicke eine Haltestelle, um die Person zu platzieren. Ziel links eingeben, dann Play.";
+  if (r === "stopped") hint = "Klicke eine Haltestelle, um die Person zu platzieren. Ziel sagen (untere Uhr-Taste) oder tippen, dann Play.";
   else if (p.where === "train") hint = "Person fährt mit der " + myTrain().line + ". Die Uhr vibriert vor dem " + (S.leg && S.leg.to !== S.dest ? "Umsteigen." : "Aussteigen.");
-  else if (S.dest == null) hint = "Person wartet an " + p.station + ". Gib links ein Ziel ein.";
+  else if (S.dest == null) hint = "Person wartet an " + p.station + ". Ziel sagen (untere Uhr-Taste) oder tippen.";
   else if (p.station === S.dest) hint = "Person ist am Ziel " + S.dest + " angekommen. Neues Ziel eingeben oder abbrechen.";
   else if (S.transfer) hint = "Person steigt an " + p.station + " um. Die Uhr vibriert, wenn die Anschlussbahn einfährt.";
   else hint = "Person wartet an " + p.station + ". Die Uhr vibriert, wenn die richtige Bahn einfährt.";
@@ -913,6 +1029,7 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 renderLog();
+renderSound();
 renderBridge();
 connectBridge();
 requestAnimationFrame(loop);

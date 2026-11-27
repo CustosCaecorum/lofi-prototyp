@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Inter:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <div class="app">
@@ -21,21 +21,23 @@
             <svg class="zz r" viewBox="0 0 58 180" aria-hidden="true"><polyline points="34,6 10,40 44,70 12,104 46,136 20,174"/></svg>
             <div class="ring"></div>
             <div class="case"><div class="screen" id="screen" role="img" aria-live="polite"></div></div>
-            <button class="sidebtn b1" id="btnInfo" type="button" aria-label="Info-Taste"></button>
-            <button class="sidebtn b2" id="btnMic" type="button" aria-label="Spracheingabe. Gedrückt halten für Sprache an oder aus"></button>
-            <button class="sidebtn b3" id="btnSos" type="button" aria-label="Notfall-Taste. Gedrückt halten für Notfall"></button>
+            <button class="sidebtn b1" id="btnInfo" type="button" aria-label="Info-Taste. Zusammen mit der unteren Taste gedrückt halten für Notfall"></button>
+            <button class="sidebtn b3" id="btnMic" type="button" aria-label="Spracheingabe. Zusammen mit der oberen Taste gedrückt halten für Notfall"></button>
             <div class="btnlabels" aria-hidden="true">
               <span class="l1">Info</span>
-              <span class="l2">Spracheingabe<small>halten: Ton an/aus</small></span>
-              <span class="l3">Notfall<small>gedrückt halten</small></span>
+              <span class="l3">Spracheingabe</span>
             </div>
           </div>
         </div>
-        <p class="mutebadge" id="muteBadge">Sprache aus</p>
+        <p class="sosnote">Notfall: beide Tasten gedrückt halten<br><small>Mit der Maus: Shift + Taste halten</small></p>
+        <div class="soundrow">
+          <button class="btn small" id="soundBtn" type="button" aria-pressed="false">Ton aus</button>
+          <select id="voice" aria-label="Stimme der Sprachausgabe"></select>
+        </div>
         <form class="inputcard" id="form" autocomplete="off">
           <label for="dest" class="label">Eingabe an die Uhr</label>
           <div class="inputrow">
-            <input id="dest" list="stations" placeholder="Ziel eingeben, z. B. Obersendling">
+            <input id="dest" list="stations" placeholder="Ziel tippen, z. B. Obersendling">
             <button class="btn primary" type="submit">Senden</button>
           </div>
           <datalist id="stations"></datalist>
@@ -76,6 +78,6 @@
       <div class="mapbox"><svg class="map" id="map" role="img" aria-label="Netzplan U2 und U3"></svg></div>
     </main>
   </div>
-  <script src="app.js?v=5"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>
