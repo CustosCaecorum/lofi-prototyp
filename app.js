@@ -310,6 +310,8 @@ function earlyExit() {
   say("Falsche Haltestelle." + (f ? " Warte auf die nächste " + f.line + " Richtung " + dirName(f.line, f.dir) + "." : ""), "Falsch", "Warten");
 }
 $("errBtn").addEventListener("click", () => { const a = errorAction(); if (a) a.run(); });
+// Alternative zum gleichzeitigen Halten beider Tasten (Tastatur, Schaltersteuerung, eine Hand)
+$("sosBtn").addEventListener("click", () => (S.sos ? cancelSos() : startSos("Notfall-Knopf gedrückt")));
 
 // Automatische Ansage eine Station vor dem Umstieg bzw. vor dem Ziel
 function announceBefore(name) {
@@ -414,10 +416,10 @@ function pressInfo() {
 function remaining(tr) {
   return Math.abs(idx(tr.line, S.leg.to) - nextIdx(tr)) + 1;
 }
-function startSos() {
+function startSos(how = "Beide Tasten gehalten") {
   if (S.listening) stopListening();
   S.sos = true;
-  log("Notfall", "Beide Tasten gehalten: Notfallkontakt wird angerufen");
+  log("Notfall", how + ": Notfallkontakt wird angerufen");
   say("Notfallkontakt wird angerufen.");
   updateVibration(performance.now());
 }
@@ -566,9 +568,30 @@ $("form").addEventListener("submit", e => {
   if (!q) return;
   stopListening();
   log("Eingabe", "„" + q + "“");
-  $("dest").value = "";
+  if (!findStation(q) && !S.sos) showDestError(q); else { clearDestError(); $("dest").value = ""; }
   setDestination(q);
 });
+// Eingabefehler als Text am Feld, mit Vorschlag (die Uhr meldet ihn zusätzlich)
+function showDestError(q) {
+  const d = $("dest"), hit = similarStation(q);
+  $("destError").textContent = "Fehler: „" + q + "“ nicht gefunden." + (hit ? " Meintest du " + hit + "?" : " Bitte Haltestelle der U2 oder U3 eingeben.");
+  d.setAttribute("aria-invalid", "true"); d.focus(); d.select();
+}
+function clearDestError() { $("destError").textContent = ""; $("dest").removeAttribute("aria-invalid"); }
+function similarStation(q) {
+  const dist = (a, b) => {
+    let row = [...Array(b.length + 1).keys()];
+    for (let i = 1; i <= a.length; i++) {
+      const next = [i];
+      for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      row = next;
+    }
+    return row[b.length];
+  };
+  const n = norm(q), best = ALL.map(s => [dist(n, norm(s)), s]).sort((a, b) => a[0] - b[0])[0];
+  return n && best[0] <= Math.max(2, Math.floor(n.length / 3)) ? best[1] : null;
+}
+$("dest").addEventListener("input", clearDestError);
 function setDestination(q) {
   if (S.sos) return say("Notruf läuft. Taste drücken zum Abbrechen.");
   const name = findStation(q);
@@ -634,8 +657,8 @@ function stop() {
   S.sos = false; S.temp = null; S.wrongTrain = false; S.missed = false;
   stopListening(); stopSpeech();
   V.shot = null;
-  $("dest").value = ""; $("dest").blur();
-  $("output").textContent = "Noch keine Ausgabe.";
+  $("dest").value = ""; $("dest").blur(); clearDestError();
+  $("output").textContent = "Noch keine Ansage.";
   log("System", "Abgebrochen: alles zurückgesetzt. Haltestelle kann gewechselt werden.");
   updateVibration(performance.now());
 }
@@ -644,9 +667,7 @@ $("stop").addEventListener("click", stop);
 $("soundBtn").addEventListener("click", toggleSpeech);
 function renderSound() {
   const b = $("soundBtn");
-  b.textContent = S.speech ? "Ton an" : "Ton aus";
   b.setAttribute("aria-pressed", String(S.speech));
-  b.classList.toggle("on", S.speech);
 }
 $("speed").addEventListener("change", e => { S.speed = +e.target.value; });
 $("clearLog").addEventListener("click", () => { S.log = []; renderLog(); });
@@ -664,11 +685,17 @@ function el(tag, attrs, parent) {
 }
 {
   const xs = Object.values(POS).map(p => p[0] * U), ys = Object.values(POS).map(p => p[1] * U);
-  const x0 = Math.min(...xs) - 150, y0 = Math.min(...ys) - 20;
-  map.setAttribute("viewBox", `${x0} ${y0} ${Math.max(...xs) + 110 - x0} ${Math.max(...ys) + 110 - y0}`);
+  const x0 = Math.min(...xs) - 225, y0 = Math.min(...ys) - 48;
+  map.setAttribute("viewBox", `${x0} ${y0} ${Math.max(...xs) + 135 - x0} ${Math.max(...ys) + 50 - y0}`);
 }
 for (const l of LINE_IDS) {
   el("polyline", { class: "route " + l, points: LINES[l].st.map(n => P(n).join(",")).join(" ") }, map);
+}
+// Liniennamen an den Enden: Linien sind so nicht nur an der Farbe zu erkennen
+for (const [l, name, dx, dy] of [["U2", "Feldmoching", 0, -26], ["U2", "Messestadt Ost", 34, 0], ["U3", "Moosach", 0, -26], ["U3", "Fürstenried West", 0, 28]]) {
+  const [x, y] = P(name), g = el("g", { class: "endlb " + l, transform: `translate(${x + dx},${y + dy})` }, map);
+  el("rect", { x: -18, y: -12, width: 36, height: 24, rx: 6 }, g);
+  el("text", { y: 5, "text-anchor": "middle" }, g).textContent = l;
 }
 const trainLayer = el("g", {}, map);
 const stationG = {};
@@ -677,13 +704,13 @@ for (const name of ALL) {
   const term = LINE_IDS.some(l => LINES[l].ends.includes(name));
   const g = el("g", { class: "sg" }, map);
   el("circle", { class: "hit", cx: x, cy: y, r: 12 }, g);
-  el("circle", { class: "st" + (hub ? " ic" : ""), cx: x, cy: y, r: hub ? 8 : 5 }, g);
+  el("circle", { class: "st" + (hub ? " ic" : ""), cx: x, cy: y, r: hub ? 9 : 6 }, g);
   let t;
   if (side === "d") {
-    t = el("text", { class: "lbl", x: 9, y: 4, transform: `translate(${x},${y}) rotate(45)` }, g);
+    t = el("text", { class: "lbl", x: 24, y: 6, transform: `translate(${x},${y}) rotate(45)` }, g);
   } else {
-    const off = hub ? 16 : 13;
-    t = el("text", { class: "lbl", x: side === "r" ? x + off : x - off, y: y + 4.5, "text-anchor": side === "r" ? "start" : "end" }, g);
+    const off = hub ? 26 : 24;
+    t = el("text", { class: "lbl", x: side === "r" ? x + off : x - off, y: y + 7, "text-anchor": side === "r" ? "start" : "end" }, g);
   }
   t.textContent = name;
   if (term) t.classList.add("term");
@@ -693,23 +720,24 @@ for (const name of ALL) {
 }
 function makeFlag(text, cls) {
   const g = el("g", { class: "flag " + cls, visibility: "hidden" }, map);
-  const w = text.length * 7 + 12;
-  el("rect", { x: 0, y: -9, width: w, height: 18, rx: 5 }, g);
-  el("text", { x: w / 2, y: 4, "text-anchor": "middle" }, g).textContent = text;
+  const w = text.length * 10 + 16;
+  el("rect", { x: 0, y: -11, width: w, height: 22, rx: 5 }, g);
+  el("text", { x: w / 2, y: 5, "text-anchor": "middle" }, g).textContent = text;
   g.w = w;
   return g;
 }
 const flagDest = makeFlag("ZIEL", "dest");
 const flagXfer = makeFlag("UMSTIEG", "xfer");
 const personG = el("g", { class: "person" }, map);
-el("circle", { class: "bg", r: 11 }, personG);
+el("circle", { class: "bg", r: 13 }, personG);
 el("circle", { class: "fig", cy: -3.5, r: 3 }, personG);
 el("path", { class: "fig", d: "M-5.5 7 Q-5.5 0 0 0 Q5.5 0 5.5 7 Z" }, personG);
 
 const trainShapes = new Map();
 function addTrainShape(tr) {
   const g = el("g", { class: "train " + tr.line }, trainLayer);
-  el("circle", { class: "body", r: 6 }, g);
+  el("circle", { class: "body", r: 10 }, g);
+  el("text", { y: 5, "text-anchor": "middle" }, g).textContent = tr.line.slice(1);   // Ziffer zusätzlich zur Farbe
   trainShapes.set(tr.id, g);
 }
 function trainXY(tr) {
@@ -719,7 +747,7 @@ function trainXY(tr) {
   const x = b === a ? x1 : x1 + (x2 - x1) * f, y = b === a ? y1 : y1 + (y2 - y1) * f;
   let dx = x2 - x1, dy = y2 - y1;
   if (b === a) { dx = -dx; dy = -dy; }
-  const len = Math.hypot(dx, dy) || 1, off = 7 * tr.dir;
+  const len = Math.hypot(dx, dy) || 1, off = 11 * tr.dir;
   return [x - (dy / len) * off, y + (dx / len) * off];
 }
 function pickStation(name) {
@@ -729,12 +757,15 @@ function pickStation(name) {
   if (S.dest === name) S.dest = null;
   log("System", "Person an " + name + " platziert");
 }
+// Auswahlliste = gleichwertige Alternative zum Anklicken der Karte (Tastatur, Screenreader)
+$("startStation").innerHTML = ALL.map(s => `<option${s === START ? " selected" : ""}>${s}</option>`).join("");
+$("startStation").addEventListener("change", e => pickStation(e.target.value));
 function placeFlag(flag, name) {
   if (!name) { flag.setAttribute("visibility", "hidden"); return; }
   const [x, y] = P(name), side = POS[name][2];
   let w = 80;
   try { w = stationG[name].querySelector("text").getComputedTextLength(); } catch (e) {}
-  const off = isHub(name) ? 16 : 13;
+  const off = isHub(name) ? 26 : 24;
   let tx, ty = y;
   if (side === "r") tx = x + off + w + 8;
   else if (side === "l") tx = x - off - w - 8 - flag.w;
@@ -776,6 +807,23 @@ function vibrateCmd(key) {
   const def = PATTERNS[key];
   return { cmd: "vibrate", label: def.label, pattern: def.pattern, continuous: def.loop, maxMs: key === "sos" ? SOS_MAX_MS : undefined };
 }
+// Vibration als Text und Balken zeigen, damit man sie auch ohne Uhr am Arm mitbekommt
+const vibHead = document.createElement("b");
+function renderVibration(key) {
+  if (key === "tick") return;
+  const def = key && PATTERNS[key];
+  $("vibro").classList.toggle("on", !!key);
+  $("vibText").textContent = def ? "Vibration: " + def.label : "Keine Vibration";
+  $("srVib").textContent = def ? "Vibration: " + def.label : "";
+  $("vibBars").replaceChildren();
+  if (!def) return;
+  def.pattern.forEach((ms, i) => {
+    const bar = document.createElement("i");
+    bar.style.flex = ms + " 1 0"; if (i % 2) bar.className = "pause";
+    $("vibBars").append(bar);
+  });
+  $("vibBars").append(vibHead);
+}
 function updateVibration(now) {
   if (V.shot && now >= V.shotUntil) V.shot = null;
   const key = V.shot || continuousKey();
@@ -785,7 +833,13 @@ function updateVibration(now) {
     V.id = id; V.key = key; V.start = now;
     if (key) sendToWatch(vibrateCmd(key));
     else if (prev && PATTERNS[prev].loop) sendToWatch({ cmd: "stopVibration" });
+    renderVibration(key);
   }
+  if (key) {   // Zeiger läuft über das Muster
+    const total = patternMs(PATTERNS[key].pattern), t = now - V.start;
+    vibHead.style.left = Math.min(100, ((PATTERNS[key].loop ? t % total : t) / total) * 100) + "%";
+  }
+  $("watch").classList.toggle("vibrating", !!key && key !== "tick");
   $("watch").classList.toggle("vib", !!key && isOn(PATTERNS[key], now - V.start));
 }
 
@@ -832,7 +886,8 @@ function connectBridge() {
 function renderBridge() {
   const el = $("bridgeStatus");
   const on = !!bridge.ws && bridge.watches > 0;
-  el.textContent = on ? "Uhr: verbunden" : bridge.ws ? "Uhr: Bridge ok, keine Uhr" : "Uhr: nicht verbunden";
+  const text = on ? "Uhr: verbunden" : bridge.ws ? "Uhr: Bridge ok, keine Uhr" : "Uhr: nicht verbunden";
+  if (el.textContent !== text) el.textContent = text;   // sonst liest der Screenreader alle 3 s vor
   el.classList.toggle("on", on);
 }
 
@@ -1068,8 +1123,9 @@ function renderScreen() {
     lastScreen = key;
   }
 }
+const esc = t => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 function renderLog() {
-  $("log").innerHTML = S.log.map(l => `<li><span class="time">${l.time}</span><span class="type t-${l.type}">${l.type}</span><span>${l.text}</span></li>`).join("");
+  $("log").innerHTML = S.log.map(l => `<li><span class="time">${l.time}</span><span class="type t-${l.type}">${l.type}</span><span>${esc(l.text)}</span></li>`).join("");
 }
 function renderMap() {
   const p = S.person, tr = myTrain();
@@ -1101,11 +1157,17 @@ function renderMap() {
 function renderControls() {
   const r = S.run, p = S.person;
   const running = r === "running";
-  $("play").querySelector("span").textContent = running ? "Pause" : r === "paused" ? "Weiter" : "Play";
-  $("play").setAttribute("aria-label", running ? "Pausieren" : "Abspielen");
+  // nur bei Änderung schreiben: diese Funktion läuft in jedem Bild
+  const set = (id, text) => { const e = $(id); if (e.textContent !== text) e.textContent = text; };
+  const playText = $("play").querySelector("span"), playLabel = running ? "Pause" : r === "paused" ? "Weiter" : "Start";
+  if (playText.textContent !== playLabel) playText.textContent = playLabel;
+  set("sosBtn", S.sos ? "Notruf abbrechen" : "Notfall auslösen");
+  $("sosBtn").classList.toggle("active", S.sos);
+  $("startStation").disabled = r !== "stopped";
+  if (r === "stopped" && $("startStation").value !== S.home) $("startStation").value = S.home;
   $("playIcon").setAttribute("d", running ? "M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z" : "M7 4.5v15l12.5-7.5z");
   let hint;
-  if (r === "stopped") hint = "Klicke eine Haltestelle, um die Person zu platzieren. Ziel sagen (untere Uhr-Taste) oder tippen, dann Play.";
+  if (r === "stopped") hint = "Person steht an " + S.home + ". Ziel sagen oder tippen, dann Start.";
   else if (p.where === "train") hint = "Person fährt mit der " + myTrain().line + ". Die Uhr vibriert vor dem " + (S.leg && S.leg.to !== S.dest ? "Umsteigen." : "Aussteigen.");
   else if (S.dest == null) hint = "Person wartet an " + p.station + ". Ziel sagen (untere Uhr-Taste) oder tippen.";
   else if (p.station === S.dest) hint = "Person ist am Ziel " + S.dest + " angekommen. Neues Ziel eingeben oder abbrechen.";
@@ -1113,8 +1175,8 @@ function renderControls() {
   else hint = "Person wartet an " + p.station + ". Die Uhr vibriert, wenn die richtige Bahn einfährt.";
   if ($("maphint").textContent !== hint) $("maphint").textContent = hint;
   const ea = errorAction(), eb = $("errBtn");
-  if (eb.hidden !== !ea) eb.hidden = !ea;
-  if (ea && eb.textContent !== ea.label) eb.textContent = ea.label;
+  eb.setAttribute("aria-disabled", String(!ea));   // bleibt sichtbar, damit der Tastaturfokus nicht verloren geht
+  set("errBtn", ea ? ea.label : "Testfehler: gerade keiner");
 }
 
 // ---------- Schleife ----------
@@ -1126,6 +1188,16 @@ function loop(now) {
   renderScreen(); renderMap(); renderControls(); updateVibration(now);
   requestAnimationFrame(loop);
 }
+// ---------- Anzeige: Farben und Schriftgröße ----------
+for (const [id, attr, def] of [["theme", "data-theme", "auto"], ["textSize", "data-size", "100"]]) {
+  const sel = $(id), apply = v => document.documentElement.setAttribute(attr, v);
+  let saved = def;
+  try { saved = localStorage.getItem(id) || def; } catch (e) {}
+  sel.value = saved; if (!sel.value) sel.value = def;
+  apply(sel.value);
+  sel.addEventListener("change", () => { apply(sel.value); try { localStorage.setItem(id, sel.value); } catch (e) {} });
+}
+
 renderLog();
 renderSound();
 renderBridge();

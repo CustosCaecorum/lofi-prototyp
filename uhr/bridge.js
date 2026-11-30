@@ -47,9 +47,20 @@ function serveTts(name, res) {
   return true;
 }
 
+// Grafiken fürs Uhr-Display (assets/watch/*.svg) – ohne sie bleibt die gezeichnete Uhr im Browser leer
+function serveWatch(name, res) {
+  if (!/^[a-z0-9-]+\.svg$/.test(name)) return false;
+  fs.readFile(path.join(SIM_DIR, 'assets', 'watch', name), (err, data) => {
+    if (err) { res.writeHead(404).end('Not found'); return; }
+    res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }).end(data);
+  });
+  return true;
+}
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname.startsWith('/assets/tts/') && serveTts(decodeURIComponent(url.pathname.slice(12)), res)) return;
+  if (url.pathname.startsWith('/assets/watch/') && serveWatch(url.pathname.slice(14), res)) return;
   const entry = FILES[url.pathname];
   if (!entry) {
     res.writeHead(404).end('Not found');
