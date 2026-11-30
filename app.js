@@ -685,17 +685,17 @@ function el(tag, attrs, parent) {
 }
 {
   const xs = Object.values(POS).map(p => p[0] * U), ys = Object.values(POS).map(p => p[1] * U);
-  const x0 = Math.min(...xs) - 225, y0 = Math.min(...ys) - 48;
-  map.setAttribute("viewBox", `${x0} ${y0} ${Math.max(...xs) + 135 - x0} ${Math.max(...ys) + 50 - y0}`);
+  const x0 = Math.min(...xs) - 225, y0 = Math.min(...ys) - 56;
+  map.setAttribute("viewBox", `${x0} ${y0} ${Math.max(...xs) + 135 - x0} ${Math.max(...ys) + 58 - y0}`);
 }
 for (const l of LINE_IDS) {
   el("polyline", { class: "route " + l, points: LINES[l].st.map(n => P(n).join(",")).join(" ") }, map);
 }
 // Liniennamen an den Enden: Linien sind so nicht nur an der Farbe zu erkennen
-for (const [l, name, dx, dy] of [["U2", "Feldmoching", 0, -26], ["U2", "Messestadt Ost", 34, 0], ["U3", "Moosach", 0, -26], ["U3", "Fürstenried West", 0, 28]]) {
+for (const [l, name, dx, dy] of [["U2", "Feldmoching", 0, -32], ["U2", "Messestadt Ost", 44, 0], ["U3", "Moosach", 0, -32], ["U3", "Fürstenried West", 0, 34]]) {
   const [x, y] = P(name), g = el("g", { class: "endlb " + l, transform: `translate(${x + dx},${y + dy})` }, map);
-  el("rect", { x: -18, y: -12, width: 36, height: 24, rx: 6 }, g);
-  el("text", { y: 5, "text-anchor": "middle" }, g).textContent = l;
+  el("rect", { x: -27, y: -17, width: 54, height: 34, rx: 8 }, g);
+  el("text", { y: 9, "text-anchor": "middle" }, g).textContent = l;
 }
 const trainLayer = el("g", {}, map);
 const stationG = {};

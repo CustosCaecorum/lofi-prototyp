@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
   <a class="skip" href="#inhalt">Zum Inhalt springen</a>
@@ -119,10 +119,9 @@
         <datalist id="stations"></datalist>
       </form>
       <p class="error" id="destError" role="alert"></p>
-      <div class="hintrow">
-        <p class="hint" id="maphint" role="status"></p>
-        <button class="btn err" id="errBtn" type="button" aria-disabled="true">Fehler auslösen</button>
-      </div>
+      <!-- Nicht sichtbar: Status nur für Screenreader, Fehler-Knopf ausgeblendet (zum Einblenden „hidden“ entfernen) -->
+      <p class="sr" id="maphint" role="status"></p>
+      <button class="btn err" id="errBtn" type="button" aria-disabled="true" hidden>Fehler auslösen</button>
       <div class="mapbox"><svg class="map" id="map" role="img" aria-label="Netzplan der U2 von Feldmoching bis Messestadt Ost und der U3 von Moosach bis Fürstenried West, Umstieg an Scheidplatz und Sendlinger Tor" aria-describedby="maphint"></svg></div>
     </section>
   </main>
@@ -132,6 +131,6 @@
   <script src="assets/tts/ort.wasm.min.js"></script>
   <script src="assets/tts/piper_phonemize.js"></script>
   <script src="assets/tts/thorsten.js"></script>
-  <script src="app.js?v=10"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>

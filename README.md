@@ -27,7 +27,7 @@ Alternativ: `npm start`.
 - **Umsteigen:** Liegt das Ziel auf der anderen Linie, plant die Uhr den Umstieg an Scheidplatz oder Sendlinger Tor. Nach dem Aussteigen sagt die Uhr Anschluss, Richtung, Gleis und Besonderheiten der Haltestelle (z. B. „Rolltreppe nach oben“), auch auf Info. Fährt die Anschlussbahn ein, während diese Umstiegsansage noch läuft, gilt sie als verpasst (die Person ist noch auf dem Weg): keine Einsteige-Ansage, erst die nächste Bahn wird angesagt.
 - **Richtung:** wird immer über die Endhaltestelle angesagt („U3 Richtung Fürstenried West, Gleis 2“) – beim Speichern des Ziels, auf Info, wenn die richtige Bahn einfährt und beim Umsteigen.
 - **Besondere Infos an Haltestellen:** `STATION_INFO` oben in `app.js` (Beispieldaten, vor Ort prüfen). Annahme: Die Person läuft immer rechts, Hinweise beziehen sich auf den rechten Handlauf.
-- **Fehler auslösen (Wizard):** Der Knopf über der Karte wird rot, sobald ein Fehler möglich ist (sonst „Testfehler: gerade keiner“):
+- **Fehler auslösen (Wizard):** In der Präsentationsversion ausgeblendet (in `index.html` bei `errBtn` das Attribut `hidden` entfernen). Der Knopf zeigt an, welcher Fehler gerade möglich ist:
   „falsche Bahn“ (fremde Bahn hält am Bahnsteig), „Ausstieg verpassen“ (Bahn hält an der Umsteige-/Zielhaltestelle, ca. 6 s bei 1×)
   und „zu früh aussteigen“ (Bahn hält an einer anderen Haltestelle). Die Uhr warnt und leitet die Person danach zum Ziel.
 - **Log:** alle Tastendrücke, Eingaben, Ausgaben der Uhr, Durchsagen und Vibrationen.
@@ -36,7 +36,7 @@ Alternativ: `npm start`.
 
 Ziel ist WCAG 2.2 Stufe AA (Grundlage für EN 301 549 / BITV). Umgesetzt:
 
-- **Sehen:** Text mindestens 4,5:1 (gemessen 5,8:1 oder besser), Grundschrift 18 px, Schrift Atkinson Hyperlegible. Oben wählbar: Farben (Automatisch, Hell, Dunkel, Hoher Kontrast) und Schriftgröße. Zoom und schmale Fenster ohne Querscrollen (außer der Karte).
+- **Sehen:** Text mindestens 4,5:1 (gemessen 5,8:1 oder besser; Ausnahme: große weiße „U3“ auf Orange mit 3,1:1, für große Schrift zulässig), Grundschrift 18 px, Schrift Atkinson Hyperlegible. Oben wählbar: Farben (Automatisch, Hell, Dunkel, Hoher Kontrast) und Schriftgröße. Zoom und schmale Fenster ohne Querscrollen (außer der Karte).
 - **Nicht nur Farbe:** Linien haben Namen, Züge eine Ziffer, Zustände immer auch Text.
 - **Zwei Sinne:** Jede Ansage steht als Text da. Jede Vibration wird als Text und Balkenmuster gezeigt.
 - **Tastatur:** alles bedienbar, sichtbarer Fokus, Sprunglink. Starthaltestelle als Liste statt nur auf der Karte, Notfall auch als Knopf.
