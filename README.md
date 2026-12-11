@@ -76,8 +76,9 @@ Muster = `[vibrieren, Pause, vibrieren, …]` in Millisekunden, einstellbar oben
 | Bestätigung | richtig eingestiegen, Ziel erreicht | einmal | 120, 80, 120 |
 | Warnung | Haltestelle nicht gefunden, Ziel in Gegenrichtung | einmal | 80, 60, 80, 60, 80, 60, 80, 60, 80 |
 | Quittung | Tastendruck, Ziel gespeichert | einmal | 40 |
+| Ansage kommt | kurz vor jeder Ansage, die man nicht selbst per Taste abgerufen hat (z. B. „Nächster Halt“, Umsteigen, Warnung); danach 0,7 s Pause, dann die Ansage, das Display zeigt dabei das Ohr | einmal | 250 |
 
-Bei Pause stoppt die Vibration (außer Notfall).
+Bei Pause stoppt die Vibration (außer Notfall). Die Hinweis-Vibration „Ansage kommt“ gibt es nur bei eingeschaltetem Ton: In der lauten Bahn merkt man sonst nicht, dass die Uhr gerade spricht.
 
 ## Mit echter Uhr (Wear OS)
 
@@ -86,6 +87,17 @@ Schritt-für-Schritt-Anleitung: [uhr/ANLEITUNG.md](uhr/ANLEITUNG.md).
 
 Kurz: einmal `uhr/Uhr-installieren.command`, danach bei jedem Test `uhr/Simulator-starten.command`
 doppelklicken und auf der Uhr die App „WoZ Watch“ öffnen. Die Uhr findet den Mac im WLAN von selbst.
+
+Tasten der echten Uhr: Die Uhr-App ist noch auf dem Stand mit drei Tasten und meldet nur „gedrückt“ oder „1,2 s gehalten“
+(kein Loslassen, keine zwei Tasten gleichzeitig). Der Simulator ordnet das deshalb so zu:
+
+| Uhr | kurz drücken | halten |
+|---|---|---|
+| obere Taste | Info | Info |
+| untere Taste | Spracheingabe starten, nochmal drücken = beenden | Notfall |
+| Display antippen | wie untere Taste kurz | wie untere Taste kurz |
+
+Halten und Sprechen wie im Simulator sowie Notfall mit beiden Tasten brauchen ein Update der Uhr-App (`uhr/app/`).
 
 ## Dateien
 

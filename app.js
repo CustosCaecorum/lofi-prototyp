@@ -77,7 +77,8 @@ const PATTERNS = {
   sos:      { label: "Notfall",     pattern: [1000, 500],                           loop: true },  // wie ein Anruf
   confirm:  { label: "Bestätigung", pattern: [120, 80, 120],                        loop: false },
   warning:  { label: "Warnung",     pattern: [80, 60, 80, 60, 80, 60, 80, 60, 80],  loop: false }, // schnelles Rattern
-  tick:     { label: "Quittung",    pattern: [40],                                  loop: false }
+  tick:     { label: "Quittung",    pattern: [40],                                  loop: false },
+  announce: { label: "Ansage kommt", pattern: [250],                                 loop: false }  // kurz vor jeder Ansage, die man nicht selbst abgerufen hat
 };
 const SOS_MAX_MS = 10 * 60 * 1000;  // Sicherheitsgrenze: so lange klingelt der Notfall höchstens auf der echten Uhr
 const BRIDGE_URL = "ws://" + (location.hostname || "localhost") + ":3000/ws?role=wizard"; // watch-bridge auf dem Mac
@@ -152,10 +153,29 @@ function log(type, text) {
   if (S.log.length > 300) S.log.length = 300;
   renderLog();
 }
+// Ansage der Uhr. Hat die Person sie nicht selbst per Taste abgerufen (z. B. „Nächster Halt“, Umsteigen,
+// Warnungen), kommt vorher eine kurze Hinweis-Vibration und das Ohr-Symbol: In der lauten Bahn merkt man
+// sonst nicht, dass gerade etwas angesagt wird. Erst nach einer kurzen Pause beginnt die Ansage.
+const ANNOUNCE_GAP_MS = 700;   // Pause zwischen Hinweis-Vibration und Ansage
+const ASKED_MS = 2500;         // so lange nach einem Tastendruck gilt eine Antwort als „selbst abgerufen“
+let lastInput = -1e9, announceTimers = [];
+const userAction = () => { lastInput = performance.now(); };
 function say(text, big, small) {
   $("output").textContent = text;
   log("Uhr", text + (S.speech ? "" : " (stumm)"));
-  speak(text);
+  const asked = performance.now() - lastInput < ASKED_MS;
+  if (asked || !S.speech || S.quiet) speak(text);
+  else {
+    announceTimers.forEach(clearTimeout);
+    // eine laufende Einmal-Vibration (z. B. Bestätigung) erst ausklingen lassen
+    const wait = V.shot ? Math.max(0, V.shotUntil - performance.now()) : 0;
+    speechBusyUntil = performance.now() + wait + ANNOUNCE_GAP_MS + estimateMs(text);
+    announceTimers = [
+      setTimeout(() => pulse("announce"), wait),
+      setTimeout(() => speak(text), wait + ANNOUNCE_GAP_MS)
+    ];
+    if (!big) big = "Ansage";   // Ohr-Symbol, solange keine Ein-/Aussteige-Vibration Vorrang hat
+  }
   if (big) S.temp = { big, small: small || "", until: performance.now() + TEMP_MS };
 }
 const trainById = id => S.trains.find(t => t.id === id);
@@ -311,7 +331,7 @@ function earlyExit() {
 }
 $("errBtn").addEventListener("click", () => { const a = errorAction(); if (a) a.run(); });
 // Alternative zum gleichzeitigen Halten beider Tasten (Tastatur, Schaltersteuerung, eine Hand)
-$("sosBtn").addEventListener("click", () => (S.sos ? cancelSos() : startSos("Notfall-Knopf gedrückt")));
+$("sosBtn").addEventListener("click", () => { userAction(); S.sos ? cancelSos() : startSos("Notfall-Knopf gedrückt"); });
 
 // Automatische Ansage eine Station vor dem Umstieg bzw. vor dem Ziel
 function announceBefore(name) {
@@ -492,6 +512,7 @@ function startListening() {
   r.onend = () => {
     if (rec !== r) return;            // abgebrochen oder auf Textfeld umgestiegen
     rec = null;
+    userAction();                     // Antwort auf die Spracheingabe = selbst abgerufen
     if (!S.listening) return;
     stopListening();
     const full = heard.map(a => a[0]).join(" ").trim();
@@ -544,6 +565,7 @@ function endBoth() {
 for (const b of BTN) {
   b.el.addEventListener("pointerdown", e => {
     e.preventDefault();
+    userAction();
     try { b.el.setPointerCapture(e.pointerId); } catch (err) {}   // Maus darf beim Halten von der Taste rutschen
     b.down = true; b.used = false; b.t0 = performance.now(); b.el.classList.add("down");
     if (e.shiftKey || BTN.some(o => o !== b && o.down)) return startBoth();
@@ -551,19 +573,21 @@ for (const b of BTN) {
   });
   const end = ok => {
     if (!b.down) return;
+    userAction();
     b.down = false; b.el.classList.remove("down");
     if (both) return endBoth();
     if (!b.used) b.onUp(performance.now() - b.t0, ok);
   };
   b.el.addEventListener("pointerup", () => end(true));
   b.el.addEventListener("pointercancel", () => end(false));
-  b.el.addEventListener("click", e => { if (e.detail === 0) b.key(); }); // Tastatur
+  b.el.addEventListener("click", e => { if (e.detail === 0) { userAction(); b.key(); } }); // Tastatur
 }
 
 // ---------- Ziel setzen (Spracheingabe oder Textfeld) ----------
 $("stations").innerHTML = ALL.map(s => `<option value="${s}">`).join("");
 $("form").addEventListener("submit", e => {
   e.preventDefault();
+  userAction();
   const q = $("dest").value.trim();
   if (!q) return;
   stopListening();
@@ -759,7 +783,7 @@ function pickStation(name) {
 }
 // Auswahlliste = gleichwertige Alternative zum Anklicken der Karte (Tastatur, Screenreader)
 $("startStation").innerHTML = ALL.map(s => `<option${s === START ? " selected" : ""}>${s}</option>`).join("");
-$("startStation").addEventListener("change", e => pickStation(e.target.value));
+$("startStation").addEventListener("change", e => { userAction(); pickStation(e.target.value); });
 function placeFlag(flag, name) {
   if (!name) { flag.setAttribute("visibility", "hidden"); return; }
   const [x, y] = P(name), side = POS[name][2];
@@ -867,10 +891,15 @@ function connectBridge() {
       if (bridge.watches > before) { bridge.noTts = false; resendLoop(); }   // Uhr kam neu dazu: laufende Schleife nachreichen
       renderBridge();
     } else if (m.event === "watch-status" && m.status === "button") {
-      // Tasten der echten Uhr: obere Taste = Info, untere = Notfall (halten), Display antippen = Spracheingabe (halten: Sprache an/aus)
+      // Tasten der echten Uhr. Die Uhr-App ist noch auf dem Stand mit drei Tasten: Sie meldet nur „gedrückt“ oder
+      // „1,2 s gehalten“, kein Loslassen und keine zwei Tasten gleichzeitig. Deshalb so zugeordnet:
+      // obere Taste = Info; untere Taste kurz = Spracheingabe starten, nochmal = beenden; untere Taste halten = Notfall
+      // (hält man beide und drückt die untere zuletzt, kommt das hier an); Display antippen = Spracheingabe wie unten.
+      userAction();
+      log("Taste", "Echte Uhr: " + ({ info: "obere Taste", sos: "untere Taste", mic: "Display" }[m.button] || m.button) + (m.hold ? " gehalten" : " gedrückt"));
       if (m.button === "info") pressInfo();
-      else if (m.button === "sos") (m.hold ? startSos : pressSos)();
-      else if (m.button === "mic") (m.hold ? toggleSpeech : pressMic)();
+      else if (m.button === "sos" && m.hold) { if (S.sos) cancelSos(); else startSos("Untere Taste der Uhr gehalten"); }
+      else if (m.button === "sos" || m.button === "mic") micKey();
     } else if (m.event === "watch-status" && m.status === "speech-unavailable") {
       bridge.noTts = true;                         // Uhr hat keine deutsche Stimme: ab jetzt spricht der Mac
       log("System", "Uhr kann nicht sprechen, der Mac spricht stattdessen");
@@ -1001,6 +1030,7 @@ function stopThorstenAudio() {
   try { src.stop(); } catch (e) {}
 }
 function stopSpeech() {
+  announceTimers.forEach(clearTimeout); announceTimers = [];
   speechBusyUntil = 0; lastUtter = null;
   thorstenTurn++; stopThorstenAudio();
   if (canSpeakLocal) speechSynthesis.cancel();
