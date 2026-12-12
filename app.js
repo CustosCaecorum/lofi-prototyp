@@ -997,6 +997,7 @@ function resendLoop() {
   if (watchScreen) sendToWatch(watchScreen);
 }
 function connectBridge() {
+  if (location.protocol === "https:") return;   // online (z. B. GitHub Pages) läuft keine Bridge, also gar nicht erst versuchen
   let ws;
   try { ws = new WebSocket(BRIDGE_URL); } catch (e) { setTimeout(connectBridge, 3000); return; }
   ws.onopen = () => { bridge.ws = ws; renderBridge(); resendLoop(); };
