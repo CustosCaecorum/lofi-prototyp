@@ -1,5 +1,17 @@
 # ÖPNV-Begleiter Simulator
 
+> **Feedback-Version** (Branch `feedback-version`): reduziert für Tests mit anderen Gruppen. Nur Uhr, Start- und Zielfeld,
+> Start/Pause, Abbrechen, Tempo und ein Knopf für den Ton. Kein Kopfbereich (Farben/Schriftgröße), keine Stimmauswahl,
+> kein Protokoll, kein Senden-Knopf: Start und Ziel werden übernommen, sobald ein Haltestellenname vollständig dasteht
+> (Vorschlag gewählt oder ausgetippt), mit Enter oder beim Verlassen des Feldes. Alles passt ohne Scrollen auf eine Seite
+> (ab ca. 1280 × 720). Das Protokoll läuft im Hintergrund weiter (`S.log` in der Browser-Konsole).
+>
+> Gestaltung: Die Uhr ist als schwarzer Umriss gezeichnet (rundes Gehäuse, schmaler Rand um das Display), die zwei Tasten
+> sitzen links (Info) und rechts (Spracheingabe). Jeder Vibrationsimpuls schickt einen Kreis (Umriss wie die Uhr) nach außen,
+> wie ein Tropfen im Wasser: dreimal kurz vibrieren = drei Kreise. Startbildschirm: Glocke (Notfall) oben,
+> Info links unten, Sprechen rechts unten, passend zu den Tasten. Typografie: eine
+> Schrift, zwei Größen (16 px, 22 px nur für die Ansage), Bold nur für die Ansage; alle Bedienelemente 44 px hoch, 8-px-Raster.
+
 Prototyp für Service Design II: Eine Fahrt mit der Münchner U2 und U3 (inklusive Umstieg) durchspielen und sehen, was die Smartwatch anzeigt und wann sie vibriert. Das Ziel wird per Mikrofon gesagt (oder getippt), die Antworten der Uhr werden vorgelesen.
 
 ## Starten
@@ -16,17 +28,17 @@ Alternativ: `npm start`.
 ## Bedienung
 
 - **Haltestelle wählen:** Solange die Simulation gestoppt ist, in der Liste „Starthaltestelle“ wählen oder auf der Karte anklicken.
-- **Ziel eingeben:** untere Uhr-Taste drücken und das Ziel sagen (z. B. „Obersendling“ oder „Ich will zum Marienplatz“). Alternativ ins Feld „Zielhaltestelle“ über der Karte tippen.
+- **Ziel eingeben:** rechte Uhr-Taste gedrückt halten und das Ziel sagen (z. B. „Obersendling“ oder „Ich will zum Marienplatz“). Alternativ ins Feld „Zielhaltestelle“ über der Karte tippen.
 - **Start / Pause / Abbrechen:** oben rechts. „Abbrechen“ bricht alles ab: Fahrt, Ziel, Notruf, Zuhören, Ansage und Vibration; die Person steht wieder an der Starthaltestelle und man kann die Haltestelle wechseln.
-- **Obere Uhr-Taste – Info:** Abfahrt und Gleis an der Haltestelle, nächste Haltestelle während der Fahrt.
-- **Untere Uhr-Taste – Spracheingabe:** gedrückt halten, Ziel sagen, loslassen (wie ein Walkie-Talkie). Solange die Taste gedrückt ist, zeigt das Display das Mikrofon. Nur kurz angetippt → „Zum Sprechen Taste gedrückt halten.“ Per Tastatur: Enter startet, nochmal Enter beendet. Funktioniert in Chrome, Edge und Safari (Mikrofon erlauben). Ohne Spracherkennung springt der Cursor ins Textfeld, dann tippt der Wizard, was die Person sagt.
-- **Notfall:** beide Tasten zusammen gedrückt halten (ca. 1 s). Mit der Maus: Shift gedrückt halten und eine Taste halten. Ohne Zwei-Tasten-Griff: Knopf „Notfall auslösen“ unter der Uhr. Jeder Tastendruck bricht einen laufenden Notruf ab.
+- **Linke Uhr-Taste – Info:** Abfahrt und Gleis an der Haltestelle, nächste Haltestelle während der Fahrt.
+- **Rechte Uhr-Taste – Spracheingabe:** gedrückt halten, Ziel sagen, loslassen (wie ein Walkie-Talkie). Solange die Taste gedrückt ist, zeigt das Display das Mikrofon. Nur kurz angetippt → „Zum Sprechen Taste gedrückt halten.“ Per Tastatur: Enter startet, nochmal Enter beendet. Funktioniert in Chrome, Edge und Safari (Mikrofon erlauben). Ohne Spracherkennung springt der Cursor ins Textfeld, dann tippt der Wizard, was die Person sagt.
+- **Notfall:** beide Tasten zusammen gedrückt halten (ca. 1 s). Mit der Maus: Shift gedrückt halten und eine Taste halten. Im Simulator auch: Knopf „Notfall halten“ über der Uhr gedrückt halten (der rote Ring um die Uhr füllt sich). Jeder Tastendruck bricht einen laufenden Notruf ab.
 - **Ton an/aus und Stimme:** unter der Uhr im Bereich „Ton und Stimme“ (Simulator-Einstellung). Bei „Ton aus“ stehen die Antworten weiter im Log mit „(stumm)“.
 - **Display:** runder Screen, 1:1 nach den Figma-Frames „Ready for dev“ (Datei UI-Watch): Idle, Einsteigen und Umsteigen in Linienfarbe (U2 rot, U3 orange), Umsteigen bzw. Aussteigen in der Bahn mit Zahl der Stationen, Aussteigen, Ohr bei einer Antwort der Uhr, Mikrofon bei der Spracheingabe, SOS beim Notfall (SOS und Glocke etwas kleiner als in Figma). Grafiken liegen in `assets/watch/`.
-- **Vibration:** wenn die richtige Bahn einfährt (einsteigen), vor dem Umsteigebahnhof (umsteigen) und vor dem Ziel (aussteigen). Jede Situation hat ein eigenes Muster, siehe unten.
+- **Vibration:** wenn die richtige Bahn einfährt (einsteigen) und eine Station vor dem Umstieg bzw. dem Ziel (aussteigen), dazu Bestätigung, Fehler und einmal „Ansage kommt“ vor der Umstiegs-Info. Nur 5 Muster, siehe unten.
 - **Umsteigen:** Liegt das Ziel auf der anderen Linie, plant die Uhr den Umstieg an Scheidplatz oder Sendlinger Tor. Nach dem Aussteigen sagt die Uhr Anschluss, Richtung, Gleis und Besonderheiten der Haltestelle (z. B. „Rolltreppe nach oben“), auch auf Info. Fährt die Anschlussbahn ein, während diese Umstiegsansage noch läuft, gilt sie als verpasst (die Person ist noch auf dem Weg): keine Einsteige-Ansage, erst die nächste Bahn wird angesagt.
 - **Richtung:** wird immer über die Endhaltestelle angesagt („U3 Richtung Fürstenried West, Gleis 2“) – beim Speichern des Ziels, auf Info, wenn die richtige Bahn einfährt und beim Umsteigen.
-- **Besondere Infos an Haltestellen:** `STATION_INFO` oben in `app.js` (Beispieldaten, vor Ort prüfen). Annahme: Die Person läuft immer rechts, Hinweise beziehen sich auf den rechten Handlauf.
+- **Besondere Infos an Haltestellen:** `STATION_INFO` oben in `app.js` (Beispieldaten, vor Ort prüfen): der Weg zum Anschluss (z. B. „Rolltreppe nach unten“) und auf welcher Seite das Gleis liegt. Annahme: Die Person läuft immer rechts. Die Uhr sagt deshalb „Dein Gleis ist rechts, du bist richtig“ oder „Dein Gleis ist links, wechsle auf die linke Seite“. Das kommt beim Umsteigen und schon beim Einsteigen (bei „Ziel gespeichert“ und auf Info); für Haltestellen ohne eigenen Eintrag gilt als Beispiel: Richtung zur zweiten Endhaltestelle rechts, Gegenrichtung links.
 - **Fehler auslösen (Wizard):** In der Präsentationsversion ausgeblendet (in `index.html` bei `errBtn` das Attribut `hidden` entfernen). Der Knopf zeigt an, welcher Fehler gerade möglich ist:
   „falsche Bahn“ (fremde Bahn hält am Bahnsteig), „Ausstieg verpassen“ (Bahn hält an der Umsteige-/Zielhaltestelle, ca. 6 s bei 1×)
   und „zu früh aussteigen“ (Bahn hält an einer anderen Haltestelle). Die Uhr warnt und leitet die Person danach zum Ziel.
@@ -69,16 +81,17 @@ Muster = `[vibrieren, Pause, vibrieren, …]` in Millisekunden, einstellbar oben
 
 | Muster | Wann | Art | Werte (ms) |
 |---|---|---|---|
-| Einsteigen | richtige Bahn fährt ein | Schleife | 200, 100, 200, 100, 200, 900 |
-| Aussteigen | vor/an der Zielhaltestelle | Schleife | wie Einsteigen |
-| Umsteigen | vor/an der Umsteigehaltestelle | Schleife | 500, 200, 500, 900 |
-| Notfall | beide Tasten gehalten, bis eine Taste gedrückt wird | Schleife | 1000, 500 (wie ein Anruf) |
-| Bestätigung | richtig eingestiegen, Ziel erreicht | einmal | 120, 80, 120 |
-| Warnung | Haltestelle nicht gefunden, Ziel in Gegenrichtung | einmal | 80, 60, 80, 60, 80, 60, 80, 60, 80 |
-| Quittung | Tastendruck, Ziel gespeichert | einmal | 40 |
-| Ansage kommt | kurz vor jeder Ansage, die man nicht selbst per Taste abgerufen hat (z. B. „Nächster Halt“, Umsteigen, Warnung); danach 0,7 s Pause, dann die Ansage, das Display zeigt dabei das Ohr | einmal | 250 |
+| Einsteigen / Aussteigen | richtige Bahn fährt ein; eine Station vor dem Umstieg und vor dem Ziel (ein gemeinsames Muster, kein eigenes Umsteigen-Muster) | 3× hintereinander, dann Ruhe | 200, 100, 200, 100, 200, Pause 900 |
+| Notfall | beide Tasten bzw. Notfall-Knopf gehalten, bis eine Taste gedrückt wird | Schleife | 1000, 500 (wie ein Anruf) |
+| Bestätigung | Ziel erfasst (1× kurz) | einmal | 150 |
+| Fehler | Eingabe falsch, nicht verstanden, nur angetippt, falsche Bahn (2× kurz) | einmal | 100, 120, 100 |
+| Ansage kommt | nur einmal nach dem Aussteigen am Umstieg, danach 0,7 s Pause und die Umstiegs-Info | einmal | 250 |
 
-Bei Pause stoppt die Vibration (außer Notfall). Die Hinweis-Vibration „Ansage kommt“ gibt es nur bei eingeschaltetem Ton: In der lauten Bahn merkt man sonst nicht, dass die Uhr gerade spricht.
+Keine Vibration bei der Info-Taste und beim Drücken der Spracheingabe (man drückt bewusst), keine Bestätigung nach dem
+Einsteigen und am Ziel. Bei Pause stoppt die Vibration (außer Notfall). „Ansage kommt“ gibt es nur bei eingeschaltetem Ton.
+
+**Ohr-Screen:** nur, solange das Display sonst nichts zeigt (Start, Fehler bei der Eingabe) und bei „Ziel gespeichert“.
+Steht schon Linie, Farbe oder Zahl drauf (z. B. Info am Bahnsteig), bleibt der Screen.
 
 ## Mit echter Uhr (Wear OS)
 

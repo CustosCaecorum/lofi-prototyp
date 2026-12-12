@@ -45,15 +45,29 @@ const POS = {
 const ALL = [...new Set(LINE_IDS.flatMap(l => LINES[l].st))].sort((a, b) => a.localeCompare(b, "de"));
 
 // Besondere Infos an Haltestellen, gesagt beim Umsteigen und auf Info (BEISPIELDATEN – vor Ort prüfen!)
-// Schlüssel = Linie, in die man umsteigt. Annahme: Die Person läuft immer rechts,
-// deshalb beziehen sich Hinweise auf den rechten Handlauf (Brailleschrift am Handlauf).
+// Je Haltestelle und Linie, in die man umsteigt: der Weg dorthin und auf welcher Seite das Gleis der jeweiligen
+// Richtung liegt (Schlüssel = Endhaltestelle). Annahme: Die Person läuft immer rechts. Die Uhr sagt deshalb, ob sie
+// auf ihrer Seite schon richtig ist oder auf die andere Seite wechseln muss.
 const STATION_INFO = {
-  "Scheidplatz":    { U2: "Umstieg am selben Bahnsteig, gegenüber einsteigen.",
-                      U3: "Umstieg am selben Bahnsteig, gegenüber einsteigen." },
-  "Sendlinger Tor": { U2: "Rolltreppe nach unten. Am rechten Handlauf steht das Gleis in Brailleschrift.",
-                      U3: "Rolltreppe nach oben. Am rechten Handlauf steht das Gleis in Brailleschrift." }
+  "Scheidplatz": {
+    U2: { way: "Gleicher Bahnsteig.", side: { "Feldmoching": "links", "Messestadt Ost": "rechts" } },
+    U3: { way: "Gleicher Bahnsteig.", side: { "Moosach": "rechts", "Fürstenried West": "links" } }
+  },
+  "Sendlinger Tor": {
+    U2: { way: "Rolltreppe nach unten.", side: { "Feldmoching": "links", "Messestadt Ost": "rechts" } },
+    U3: { way: "Rolltreppe nach oben.", side: { "Moosach": "rechts", "Fürstenried West": "links" } }
+  }
 };
-const stationHint = (station, line) => (STATION_INFO[station] && STATION_INFO[station][line]) || "";
+// Alle anderen Haltestellen (Beispiel): Richtung zur zweiten Endhaltestelle rechts, Gegenrichtung links
+const DEFAULT_SIDE = dir => (dir > 0 ? "rechts" : "links");
+// Hinweis, wohin man muss: beim Einsteigen (Ziel gespeichert, Info) und beim Umsteigen
+// withWay: den Weg (Rolltreppe, gleicher Bahnsteig …) nur beim Umsteigen nennen, er gilt vom anderen Gleis aus
+function stationHint(station, line, dir, withWay) {
+  const info = STATION_INFO[station] && STATION_INFO[station][line];
+  const side = (info && info.side[dirName(line, dir)]) || DEFAULT_SIDE(dir);
+  const where = side === "rechts" ? "Dein Gleis ist rechts, du bist richtig." : "Dein Gleis ist links, wechsle auf die linke Seite.";
+  return ((info && withWay ? info.way + " " : "") + where).trim();
+}
 
 // Zeiten in Simulations-Sekunden (bei Tempo 1× = echte Sekunden)
 const SEG = 3;          // Fahrt zwischen zwei Haltestellen
@@ -69,16 +83,17 @@ const TEMP_MS = 5000;   // so lange bleibt eine Antwort auf dem Display
 // pattern: [vibrieren, Pause, vibrieren, Pause, ...] in Millisekunden
 // loop: true  = wiederholt sich, solange die Situation andauert (Schleifen am besten mit einer Pause enden lassen)
 //       false = spielt einmal
-const BOARD_PATTERN = [200, 100, 200, 100, 200, 900];   // 3 kurze Pulse
+// state: true = gehört zu einer Situation (Bahn fährt ein, gleich aussteigen), spielt aber nur einmal und hört dann auf
+const BOARD_PULSES = [200, 100, 200, 100, 200];   // 3 kurze Pulse
+const BOARD_REPEAT = 3;                           // so oft hintereinander, mit Pause dazwischen
+const BOARD_PATTERN = Array.from({ length: BOARD_REPEAT }, (_, i) => i ? [900, ...BOARD_PULSES] : BOARD_PULSES).flat();
 const PATTERNS = {
-  board:    { label: "Einsteigen",  pattern: BOARD_PATTERN,                         loop: true },
-  alight:   { label: "Aussteigen",  pattern: BOARD_PATTERN,                         loop: true },  // gleich wie Einsteigen
-  transfer: { label: "Umsteigen",   pattern: [500, 200, 500, 900],                  loop: true },  // 2 mittlere Pulse
+  board:    { label: "Einsteigen",  pattern: BOARD_PATTERN,                         loop: false, state: true },
+  alight:   { label: "Aussteigen",  pattern: BOARD_PATTERN,                         loop: false, state: true },  // gleich wie Einsteigen, auch vor dem Umstieg
   sos:      { label: "Notfall",     pattern: [1000, 500],                           loop: true },  // wie ein Anruf
-  confirm:  { label: "Bestätigung", pattern: [120, 80, 120],                        loop: false },
-  warning:  { label: "Warnung",     pattern: [80, 60, 80, 60, 80, 60, 80, 60, 80],  loop: false }, // schnelles Rattern
-  tick:     { label: "Quittung",    pattern: [40],                                  loop: false },
-  announce: { label: "Ansage kommt", pattern: [250],                                 loop: false }  // kurz vor jeder Ansage, die man nicht selbst abgerufen hat
+  confirm:  { label: "Bestätigung", pattern: [150],                                 loop: false },  // 1× kurz: Ziel erfasst
+  warning:  { label: "Fehler",      pattern: [100, 120, 100],                       loop: false },  // 2× kurz: Eingabe falsch / nicht verstanden
+  announce: { label: "Ansage kommt", pattern: [250],                                 loop: false }  // nur einmal vor der Umstiegs-Info
 };
 const SOS_MAX_MS = 10 * 60 * 1000;  // Sicherheitsgrenze: so lange klingelt der Notfall höchstens auf der echten Uhr
 const BRIDGE_URL = "ws://" + (location.hostname || "localhost") + ":3000/ws?role=wizard"; // watch-bridge auf dem Mac
@@ -153,30 +168,28 @@ function log(type, text) {
   if (S.log.length > 300) S.log.length = 300;
   renderLog();
 }
-// Ansage der Uhr. Hat die Person sie nicht selbst per Taste abgerufen (z. B. „Nächster Halt“, Umsteigen,
-// Warnungen), kommt vorher eine kurze Hinweis-Vibration und das Ohr-Symbol: In der lauten Bahn merkt man
-// sonst nicht, dass gerade etwas angesagt wird. Erst nach einer kurzen Pause beginnt die Ansage.
+// Ansage der Uhr. Mit { announce: true } kommt vorher eine kurze Hinweis-Vibration („Ansage kommt“) und nach
+// einer kurzen Pause die Ansage. Das gibt es nur noch vor der Umstiegs-Info: Ein-/Aussteigen und Fehler haben
+// schon ihre eigene Vibration, und Antworten auf Tastendrücke erwartet man ja.
+// { ear: true }: Ohr-Screen zeigen, auch wenn das Display schon etwas zeigt (nur „Ziel gespeichert“).
 const ANNOUNCE_GAP_MS = 700;   // Pause zwischen Hinweis-Vibration und Ansage
-const ASKED_MS = 2500;         // so lange nach einem Tastendruck gilt eine Antwort als „selbst abgerufen“
 let lastInput = -1e9, announceTimers = [];
 const userAction = () => { lastInput = performance.now(); };
-function say(text, big, small) {
+function say(text, big, small, opts = {}) {
   $("output").textContent = text;
   log("Uhr", text + (S.speech ? "" : " (stumm)"));
-  const asked = performance.now() - lastInput < ASKED_MS;
-  if (asked || !S.speech || S.quiet) speak(text);
+  if (!opts.announce || !S.speech || S.quiet) speak(text);
   else {
     announceTimers.forEach(clearTimeout);
-    // eine laufende Einmal-Vibration (z. B. Bestätigung) erst ausklingen lassen
+    // eine laufende Einmal-Vibration erst ausklingen lassen
     const wait = V.shot ? Math.max(0, V.shotUntil - performance.now()) : 0;
     speechBusyUntil = performance.now() + wait + ANNOUNCE_GAP_MS + estimateMs(text);
     announceTimers = [
       setTimeout(() => pulse("announce"), wait),
       setTimeout(() => speak(text), wait + ANNOUNCE_GAP_MS)
     ];
-    if (!big) big = "Ansage";   // Ohr-Symbol, solange keine Ein-/Aussteige-Vibration Vorrang hat
   }
-  if (big) S.temp = { big, small: small || "", until: performance.now() + TEMP_MS };
+  if (big) S.temp = { big, small: small || "", until: performance.now() + TEMP_MS, ear: !!opts.ear };
 }
 const trainById = id => S.trains.find(t => t.id === id);
 const myTrain = () => (S.person.where === "train" ? trainById(S.person.train) : null);
@@ -258,12 +271,11 @@ function depart(tr) {
       p.where = "train"; p.train = tr.id; S.vib = null; S.boardTrain = null; S.transfer = false;
       S.leg = { line: tr.line, dir: tr.dir, to: f ? f.to : name };
       log("System", "Eingestiegen in " + tr.line + " Richtung " + dirName(tr.line, tr.dir));
-      pulse("confirm");
     } else if (p.where === "train" && p.train === tr.id && S.leg && name === S.leg.to) {
       if (S.missed) { S.missed = false; S.vib = null; warn = "Ausstieg verpasst. Nächste Haltestelle aussteigen."; }
       else {
         alightAt(name);
-        if (S.transfer) say(transferText(name));
+        if (S.transfer) say(transferText(name), null, "", { announce: true });   // Phase Umsteigen beginnt
       }
     }
   }
@@ -331,7 +343,32 @@ function earlyExit() {
 }
 $("errBtn").addEventListener("click", () => { const a = errorAction(); if (a) a.run(); });
 // Alternative zum gleichzeitigen Halten beider Tasten (Tastatur, Schaltersteuerung, eine Hand)
-$("sosBtn").addEventListener("click", () => { userAction(); S.sos ? cancelSos() : startSos("Notfall-Knopf gedrückt"); });
+// Notfall-Knopf: gedrückt halten (wie die beiden Uhr-Tasten), roter Ring um die Uhr füllt sich. Abbrechen geht sofort.
+const sosHold = { timer: null };
+function sosDown() {
+  if (S.sos) return cancelSos();
+  if (sosHold.timer) return;
+  $("watch").classList.add("holding"); $("sosBtn").classList.add("holding");
+  sosHold.timer = setTimeout(() => { sosUp(); if (!S.sos) startSos("Notfall-Knopf gehalten"); }, HOLD_MS);
+}
+function sosUp() {
+  clearTimeout(sosHold.timer); sosHold.timer = null;
+  if (!both) $("watch").classList.remove("holding");
+  $("sosBtn").classList.remove("holding");
+}
+$("sosBtn").addEventListener("pointerdown", e => {
+  if (e.button) return;
+  e.preventDefault(); userAction();
+  try { $("sosBtn").setPointerCapture(e.pointerId); } catch (err) {}
+  sosDown();
+});
+$("sosBtn").addEventListener("pointerup", sosUp);
+$("sosBtn").addEventListener("pointercancel", sosUp);
+$("sosBtn").addEventListener("keydown", e => {
+  if (e.key !== " " && e.key !== "Enter") return;
+  e.preventDefault(); if (!e.repeat) { userAction(); sosDown(); }
+});
+$("sosBtn").addEventListener("keyup", e => { if (e.key === " " || e.key === "Enter") sosUp(); });
 
 // Automatische Ansage eine Station vor dem Umstieg bzw. vor dem Ziel
 function announceBefore(name) {
@@ -344,13 +381,13 @@ function announceBefore(name) {
 function transferText(name) {
   const f = firstLeg(name);
   if (!f) return "";
-  const hint = stationHint(name, f.line);
+  const hint = stationHint(name, f.line, f.dir, true);
   return "Umsteigen in die " + f.line + " Richtung " + dirName(f.line, f.dir) + ", " + gleis(f.line, f.dir, name) + "." + (hint ? " " + hint : "");
 }
 function alightAt(name) {
   const p = S.person;
   p.where = "station"; p.station = name; p.train = null; S.vib = null; S.leg = null;
-  if (name === S.dest) { S.transfer = false; log("System", "Ausgestiegen in " + name + " (Ziel)"); pulse("confirm"); }
+  if (name === S.dest) { S.transfer = false; log("System", "Ausgestiegen in " + name + " (Ziel)"); }
   else if (S.dest != null) {
     const f = firstLeg(name);
     S.transfer = true;
@@ -392,7 +429,6 @@ function minShort(line, station, d) {
 // ---------- Tasten ----------
 function pressInfo() {
   log("Taste", "Info gedrückt");
-  pulse("tick");
   if (S.sos) return cancelSos();
   if (S.listening) stopListening();
   const p = S.person, tr = myTrain();
@@ -407,8 +443,8 @@ function pressInfo() {
     if (r) {
       const f = r[0], g = gleis(f.line, f.dir, s);
       const xfer = r.length > 1 ? " Umstieg in " + f.to + "." : "";
-      const hint = S.transfer ? stationHint(s, f.line) : "";
-      return say(f.line + " Richtung " + dirName(f.line, f.dir) + ", " + g + ", " + minText(f.line, s, f.dir) + xfer + (hint ? " " + hint : ""),
+      const hint = stationHint(s, f.line, f.dir, S.transfer);   // beim Einsteigen wie beim Umsteigen: wohin, welche Seite
+      return say(f.line + " Richtung " + dirName(f.line, f.dir) + ", " + g + ", " + minText(f.line, s, f.dir) + " " + hint + xfer,
         s, f.line + " " + short(f.line, f.dir) + ": " + minShort(f.line, s, f.dir) + "<br>" + g);
     }
     // Ohne Ziel (oder am Ziel): alle Linien und Richtungen
@@ -465,7 +501,6 @@ let rec = null, listenTimer = null;
 // Untere Taste runter: Zuhören startet (oder laufenden Notruf abbrechen)
 function micDown() {
   log("Taste", "Spracheingabe gedrückt");
-  pulse("tick");
   if (S.sos) { cancelSos(); return false; }
   if (S.listening) stopListening();
   startListening();
@@ -476,6 +511,7 @@ function micUp(heldMs) {
   if (!S.listening || !rec) return;   // Fallback Textfeld: Eingabe läuft bis „Senden“
   if (heldMs < TAP_MS) {
     stopListening();
+    pulse("warning");
     return say("Zum Sprechen Taste gedrückt halten.", "Gedrückt halten", "");
   }
   log("Taste", "Spracheingabe losgelassen");
@@ -585,15 +621,9 @@ for (const b of BTN) {
 
 // ---------- Ziel setzen (Spracheingabe oder Textfeld) ----------
 $("stations").innerHTML = ALL.map(s => `<option value="${s}">`).join("");
-$("form").addEventListener("submit", e => {
+$("form").addEventListener("submit", e => {   // Enter in einem der Felder
   e.preventDefault();
-  userAction();
-  const q = $("dest").value.trim();
-  if (!q) return;
-  stopListening();
-  log("Eingabe", "„" + q + "“");
-  if (!findStation(q) && !S.sos) showDestError(q); else { clearDestError(); $("dest").value = ""; }
-  setDestination(q);
+  if (document.activeElement === $("startStation")) submitStart(); else submitDest();
 });
 // Eingabefehler als Text am Feld, mit Vorschlag (die Uhr meldet ihn zusätzlich)
 function showDestError(q) {
@@ -616,6 +646,52 @@ function similarStation(q) {
   return n && best[0] <= Math.max(2, Math.floor(n.length / 3)) ? best[1] : null;
 }
 $("dest").addEventListener("input", clearDestError);
+
+// ---------- Start und Ziel ohne Senden-Knopf ----------
+// Ein Feld wird übernommen, sobald ein Haltestellenname vollständig dasteht (Vorschlag aus der Liste gewählt
+// oder ausgetippt, ohne dass ein längerer Name genauso anfängt), mit Enter oder beim Verlassen des Feldes.
+function exactStation(q) {
+  const n = norm(q);
+  const hit = ALL.find(s => norm(s) === n);
+  return hit && !ALL.some(s => s !== hit && norm(s).startsWith(n)) ? hit : null;
+}
+function submitDest() {
+  const q = $("dest").value.trim(), name = findStation(q);
+  if (!q || (name && name === S.dest)) return;
+  userAction();
+  stopListening();
+  log("Eingabe", "„" + q + "“");
+  if (!findStation(q) && !S.sos) showDestError(q); else clearDestError();
+  setDestination(q);
+}
+$("dest").addEventListener("input", () => { if (exactStation($("dest").value)) submitDest(); });
+$("dest").addEventListener("change", submitDest);
+function submitStart() {
+  const f = $("startStation"), q = f.value.trim(), name = findStation(q);
+  if (S.run !== "stopped") return;
+  if (!name) {
+    if (!q) { f.value = S.home; return; }
+    const hit = similarStation(q);
+    $("destError").textContent = "„" + q + "“ nicht gefunden." + (hit ? " Meintest du " + hit + "?" : "");
+    f.setAttribute("aria-invalid", "true");
+    return;
+  }
+  f.removeAttribute("aria-invalid"); $("destError").textContent = "";
+  if (name !== S.home) { userAction(); pickStation(name); }
+  f.value = name;
+}
+$("startStation").addEventListener("input", () => {
+  $("startStation").removeAttribute("aria-invalid");
+  if (exactStation($("startStation").value)) submitStart();
+});
+$("startStation").addEventListener("change", submitStart);
+// Felder zeigen immer den aktuellen Stand (Karte angeklickt, Ziel gesagt, Abbrechen …), außer man tippt gerade
+function syncFields() {
+  const a = document.activeElement;
+  for (const [f, v] of [[$("startStation"), S.home], [$("dest"), S.dest || ""]]) {
+    if (f !== a && f.getAttribute("aria-invalid") !== "true" && f.value !== v) f.value = v;
+  }
+}
 function setDestination(q) {
   if (S.sos) return say("Notruf läuft. Taste drücken zum Abbrechen.");
   const name = findStation(q);
@@ -630,8 +706,8 @@ function setDestination(q) {
     const r = route(p.station, name), f = r[0];
     const dir = " " + f.line + " Richtung " + dirName(f.line, f.dir) + ", " + gleis(f.line, f.dir, p.station) + ".";
     const how = r.length > 1 ? " Umstieg in " + f.to + "." : "";
-    pulse("tick");
-    return say("Ziel gespeichert: " + name + "." + dir + how, name, "Ziel gespeichert");
+    pulse("confirm");
+    return say("Ziel gespeichert: " + name + "." + dir + " " + stationHint(p.station, f.line, f.dir) + how, name, "Ziel gespeichert", { ear: true });
   }
   if (tr) {
     S.dest = name;
@@ -648,7 +724,7 @@ function setDestination(q) {
     }
     S.leg = { line: tr.line, dir: tr.dir, to };
     S.vib = st[n] === to && tr.state === "move" ? "alight" : (tr.state === "dwell" && st[tr.at] === to ? "alight" : null);
-    pulse(wrong ? "warning" : "tick");
+    pulse(wrong ? "warning" : "confirm");
     return say("Ziel gespeichert: " + name + "." + msg, name, "Ziel gespeichert");
   }
 }
@@ -680,8 +756,8 @@ function stop() {
   S.dest = null; S.leg = null; S.transfer = false; S.vib = null; S.boardTrain = null;
   S.sos = false; S.temp = null; S.wrongTrain = false; S.missed = false;
   stopListening(); stopSpeech();
-  V.shot = null;
-  $("dest").value = ""; $("dest").blur(); clearDestError();
+  V.shot = null; V.lastShot = null;
+  $("dest").value = ""; $("dest").blur(); clearDestError(); $("startStation").removeAttribute("aria-invalid");
   $("output").textContent = "Noch keine Ansage.";
   log("System", "Abgebrochen: alles zurückgesetzt. Haltestelle kann gewechselt werden.");
   updateVibration(performance.now());
@@ -692,9 +768,9 @@ $("soundBtn").addEventListener("click", toggleSpeech);
 function renderSound() {
   const b = $("soundBtn");
   b.setAttribute("aria-pressed", String(S.speech));
+  b.textContent = S.speech ? "Ton an" : "Ton aus";
 }
 $("speed").addEventListener("change", e => { S.speed = +e.target.value; });
-$("clearLog").addEventListener("click", () => { S.log = []; renderLog(); });
 
 // ---------- Karte ----------
 const NS = "http://www.w3.org/2000/svg";
@@ -781,9 +857,8 @@ function pickStation(name) {
   if (S.dest === name) S.dest = null;
   log("System", "Person an " + name + " platziert");
 }
-// Auswahlliste = gleichwertige Alternative zum Anklicken der Karte (Tastatur, Screenreader)
-$("startStation").innerHTML = ALL.map(s => `<option${s === START ? " selected" : ""}>${s}</option>`).join("");
-$("startStation").addEventListener("change", e => { userAction(); pickStation(e.target.value); });
+// Starthaltestelle: Textfeld wie beim Ziel (Alternative zum Anklicken der Karte)
+$("startStation").value = START;
 function placeFlag(flag, name) {
   if (!name) { flag.setAttribute("visibility", "hidden"); return; }
   const [x, y] = P(name), side = POS[name][2];
@@ -801,13 +876,16 @@ function placeFlag(flag, name) {
 // ---------- Vibration ----------
 // Schleifen ergeben sich aus dem Zustand (Bahn fährt ein, gleich aussteigen, Notfall).
 // Einmal-Muster (pulse) unterbrechen eine laufende Schleife kurz, danach läuft sie weiter.
-const V = { id: null, key: null, start: 0, shot: null, shotId: 0, shotUntil: 0 };
+const V = { on: false, id: null, key: null, start: 0, shot: null, shotId: 0, shotUntil: 0, shown: null, lastShot: null, lastShotUntil: 0 };
+// Kurze Einmal-Vibrationen (Bestätigung, Fehler, Ansage kommt) dauern nur Sekundenbruchteile. Damit man sie im
+// Simulator mitbekommt, bleiben Text, Balken und Zickzack-Linien so lange stehen. Die Uhr selbst vibriert nur kurz.
+const VIB_SHOW_MS = 3000;
 const patternMs = p => p.reduce((a, b) => a + b, 0);
 function continuousKey() {
   if (S.sos) return "sos";
   if (S.run !== "running") return null;
   if (S.vib === "board") return "board";
-  if (S.vib === "alight") return S.leg && S.leg.to !== S.dest ? "transfer" : "alight";
+  if (S.vib === "alight") return "alight";   // vor dem Umstieg wie vor dem Ziel: erst mal aussteigen
   return null;
 }
 function pulse(key) {
@@ -856,16 +934,56 @@ function updateVibration(now) {
     const prev = V.key;
     V.id = id; V.key = key; V.start = now;
     if (key) sendToWatch(vibrateCmd(key));
-    else if (prev && PATTERNS[prev].loop) sendToWatch({ cmd: "stopVibration" });
-    renderVibration(key);
+    else if (prev && (PATTERNS[prev].loop || PATTERNS[prev].state)) sendToWatch({ cmd: "stopVibration" });
+    if (key && !PATTERNS[key].loop) { V.lastShot = key; V.lastShotUntil = now + patternMs(PATTERNS[key].pattern) + VIB_SHOW_MS; }
   }
+  // Angezeigt wird die laufende Vibration, sonst noch eine Weile die letzte kurze
+  // (Muster mit state laufen nur einmal durch, danach gilt die Situation als „still“)
+  const live = key && (PATTERNS[key].loop || now - V.start < patternMs(PATTERNS[key].pattern));
+  const shown = live ? key : (V.lastShot && now < V.lastShotUntil ? V.lastShot : null);
+  if (shown !== V.shown) { V.shown = shown; renderVibration(shown); }
   if (key) {   // Zeiger läuft über das Muster
     const total = patternMs(PATTERNS[key].pattern), t = now - V.start;
     vibHead.style.left = Math.min(100, ((PATTERNS[key].loop ? t % total : t) / total) * 100) + "%";
-  }
-  $("watch").classList.toggle("vibrating", !!key && key !== "tick");
-  $("watch").classList.toggle("vib", !!key && isOn(PATTERNS[key], now - V.start));
+  } else if (shown) vibHead.style.left = "100%";
+  const on = !!key && isOn(PATTERNS[key], now - V.start);
+  if (on && !V.on) wave(segMs(PATTERNS[key], now - V.start));   // jeder Impuls schickt eine Welle los
+  V.on = on;
+  $("watch").classList.toggle("vibrating", !!shown && shown !== "tick");
+  $("watch").classList.toggle("vib", on);
 }
+// Länge des Impulses, der nach t Millisekunden gerade läuft
+function segMs(def, t) {
+  if (def.loop) t %= patternMs(def.pattern);
+  for (const ms of def.pattern) { if (t < ms) return ms; t -= ms; }
+  return def.pattern[0];
+}
+// Welle hinter der Uhr: ein Kreis (Umriss wie die Uhr) läuft nach außen, wie bei einem Tropfen im Wasser.
+// Jeder Impuls schickt einen Kreis los: dreimal kurz vibrieren = drei Kreise.
+// Nur transform und opacity animieren: das läuft auf der Grafikkarte weiter, auch wenn die Sprachausgabe
+// (Piper rechnet im Browser) den Rest der Seite kurz blockiert. Sonst bliebe der Kreis am Rand der Uhr stehen.
+function wave(ms) {
+  const d = parseFloat(getComputedStyle($("stage")).getPropertyValue("--w")) || 300;
+  const size = d * 3, s0 = 1.09 / 3, dur = 1800 + Math.min(ms, 800);
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const r = document.createElement("i");
+  r.style.width = r.style.height = size + "px";
+  $("rings").append(r);
+  const at = s => `translate(-50%, -50%) scale(${s})`;
+  const a = r.animate(reduce
+    ? [{ transform: at(s0 * 1.3), opacity: 1 }, { transform: at(s0 * 1.3), opacity: 0 }]
+    : [{ transform: at(s0), opacity: 1 }, { opacity: .8, offset: .55 }, { transform: at(1), opacity: 0 }],
+    { duration: dur, easing: "cubic-bezier(.3, .5, .6, 1)" });
+  a.onfinish = () => r.remove();
+}
+// Uhr so groß wie möglich: Durchmesser des Displays aus der freien Fläche links berechnen
+function fitWatch() {
+  const st = $("stage"), w = st.clientWidth, h = st.clientHeight;
+  const d = Math.min((w / 2 - 88) / .5, (w / 2 - 12) / .62, h / 1.22);
+  if (d > 0) st.style.setProperty("--w", Math.round(Math.max(150, Math.min(460, d))));
+}
+if (window.ResizeObserver) new ResizeObserver(fitWatch).observe($("stage")); else addEventListener("resize", fitWatch);
+fitWatch();
 
 // ---------- Uhr-Verbindung (watch-bridge) ----------
 // Ohne laufende Bridge funktioniert der Simulator wie gehabt, nur ohne echte Uhr.
@@ -946,6 +1064,7 @@ function pickVoice() {
   useThorsten = hasThorsten && (!saved || saved === THORSTEN);
   germanVoice = de.find(v => v.name === saved) || de[0] || null;
   const sel = $("voice");
+  if (!sel) return;   // Feedback-Version: keine Stimmauswahl
   const opts = (hasThorsten ? [`<option value="${THORSTEN}"${useThorsten ? " selected" : ""}>Thorsten</option>`] : [])
     .concat(de.map(v => `<option${!useThorsten && v === germanVoice ? " selected" : ""}>${v.name}</option>`));
   sel.innerHTML = opts.length ? opts.join("") : "<option>Keine deutsche Stimme</option>";
@@ -953,7 +1072,7 @@ function pickVoice() {
 }
 pickVoice();
 if (canSpeakLocal) speechSynthesis.onvoiceschanged = pickVoice;
-$("voice").addEventListener("change", e => {
+if ($("voice")) $("voice").addEventListener("change", e => {
   useThorsten = e.target.value === THORSTEN;
   if (!useThorsten) germanVoice = speechSynthesis.getVoices().find(v => v.name === e.target.value) || germanVoice;
   try { localStorage.setItem("voice", e.target.value); } catch (err) {}
@@ -1095,7 +1214,10 @@ function screenContent() {
     return atStop ? { face: "umsteigenHst", line: nx, mode: "vib" } : { face: "umsteigenFz", line: nx, num: 1, mode: "vib" };
   }
   // Antwort der Uhr (Info, Wo bin ich?, Eingabe …) = Ohr-Screen
-  if (S.temp && performance.now() < S.temp.until) return { face: "info" };
+  // Ohr-Screen nur, solange das Display sonst nichts zeigt (Start, Fehler bei der Eingabe).
+  // Steht schon Linie, Farbe oder Zahl drauf, bleibt der Screen.
+  const showsInfo = S.dest != null && !(p.where === "station" && p.station === S.dest);
+  if (S.temp && performance.now() < S.temp.until && (S.temp.ear || !showsInfo)) return { face: "info" };
   if (S.dest == null) return { face: "idle" };
   if (p.where === "station") {
     if (p.station === S.dest) return { face: "idle" };
@@ -1116,12 +1238,12 @@ function nextLineAfter(station) {
   return r && r[0] ? r[0].line : null;
 }
 const FACE_LABEL = {
-  idle: "Bereit: Info oben, Spracheingabe unten, Notfall beide Tasten", einsteigen: "Einsteigen", umsteigenHst: "Umsteigen",
+  idle: "Bereit: Info links, Spracheingabe rechts, Notfall beide Tasten", einsteigen: "Einsteigen", umsteigenHst: "Umsteigen",
   umsteigenFz: "Umsteigen", aussteigen: "Aussteigen", aussteigenFz: "Aussteigen", info: "Ansage", notfall: "Notfall",
   sprache: "Spracheingabe: Uhr hört zu"
 };
 function faceHtml(c) {
-  const img = (file, cls) => `<img class="${cls}" src="${WATCH_ASSET}${file}" alt="">`;
+  const img = (file, cls) => `<img class="${cls}" src="${WATCH_ASSET}${file}?v=fb9" alt="">`;
   const line = c.line ? `<span class="t line">${c.line}</span>` : "";
   const bg = c.line ? LINE_COLOR[c.line] : "#000";
   switch (c.face) {
@@ -1155,6 +1277,7 @@ function renderScreen() {
 }
 const esc = t => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 function renderLog() {
+  if (!$("log")) return;   // Feedback-Version: Protokoll ist ausgeblendet
   $("log").innerHTML = S.log.map(l => `<li><span class="time">${l.time}</span><span class="type t-${l.type}">${l.type}</span><span>${esc(l.text)}</span></li>`).join("");
 }
 function renderMap() {
@@ -1191,15 +1314,15 @@ function renderControls() {
   const set = (id, text) => { const e = $(id); if (e.textContent !== text) e.textContent = text; };
   const playText = $("play").querySelector("span"), playLabel = running ? "Pause" : r === "paused" ? "Weiter" : "Start";
   if (playText.textContent !== playLabel) playText.textContent = playLabel;
-  set("sosBtn", S.sos ? "Notruf abbrechen" : "Notfall auslösen");
+  set("sosBtn", S.sos ? "Notruf abbrechen" : "Notfall halten");
   $("sosBtn").classList.toggle("active", S.sos);
   $("startStation").disabled = r !== "stopped";
-  if (r === "stopped" && $("startStation").value !== S.home) $("startStation").value = S.home;
+  syncFields();
   $("playIcon").setAttribute("d", running ? "M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z" : "M7 4.5v15l12.5-7.5z");
   let hint;
-  if (r === "stopped") hint = "Person steht an " + S.home + ". Ziel sagen oder tippen, dann Start.";
+  if (r === "stopped") hint = S.dest ? "Auf Start drücken." : "Ziel eingeben oder an der Uhr sagen, dann Start.";
   else if (p.where === "train") hint = "Person fährt mit der " + myTrain().line + ". Die Uhr vibriert vor dem " + (S.leg && S.leg.to !== S.dest ? "Umsteigen." : "Aussteigen.");
-  else if (S.dest == null) hint = "Person wartet an " + p.station + ". Ziel sagen (untere Uhr-Taste) oder tippen.";
+  else if (S.dest == null) hint = "Person wartet an " + p.station + ". Ziel sagen (rechte Uhr-Taste) oder tippen.";
   else if (p.station === S.dest) hint = "Person ist am Ziel " + S.dest + " angekommen. Neues Ziel eingeben oder abbrechen.";
   else if (S.transfer) hint = "Person steigt an " + p.station + " um. Die Uhr vibriert, wenn die Anschlussbahn einfährt.";
   else hint = "Person wartet an " + p.station + ". Die Uhr vibriert, wenn die richtige Bahn einfährt.";
@@ -1220,6 +1343,7 @@ function loop(now) {
 }
 // ---------- Anzeige: Farben und Schriftgröße ----------
 for (const [id, attr, def] of [["theme", "data-theme", "auto"], ["textSize", "data-size", "100"]]) {
+  if (!$(id)) continue;   // Feedback-Version: keine Auswahl, Systemeinstellung gilt
   const sel = $(id), apply = v => document.documentElement.setAttribute(attr, v);
   let saved = def;
   try { saved = localStorage.getItem(id) || def; } catch (e) {}
