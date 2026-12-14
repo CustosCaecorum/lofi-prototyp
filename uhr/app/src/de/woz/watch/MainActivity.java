@@ -479,11 +479,30 @@ public class MainActivity extends Activity {
      */
     static class ScreenView extends View {
         private static final int RED = Color.parseColor("#C1121C");
-        private static final int U2 = Color.parseColor("#C4122F");
-        private static final int U3 = Color.parseColor("#EC6C1C");
+        // Linienfarben der MVG (wie im Simulator, netz.js). U7 und U8 sind zweifarbig: zweite Farbe unten.
+        private static final java.util.Map<String, int[]> LINE_COLORS = new java.util.HashMap<>();
+        static {
+            LINE_COLORS.put("U1", new int[] { Color.parseColor("#52822F") });
+            LINE_COLORS.put("U2", new int[] { Color.parseColor("#C4122F") });
+            LINE_COLORS.put("U3", new int[] { Color.parseColor("#EC6C1C") });
+            LINE_COLORS.put("U4", new int[] { Color.parseColor("#00A984") });
+            LINE_COLORS.put("U5", new int[] { Color.parseColor("#BC7A00") });
+            LINE_COLORS.put("U6", new int[] { Color.parseColor("#0065B0") });
+            LINE_COLORS.put("U7", new int[] { Color.parseColor("#52822F"), Color.parseColor("#C4122F") });
+            LINE_COLORS.put("U8", new int[] { Color.parseColor("#C4122F"), Color.parseColor("#EC6C1C") });
+        }
         private static final int SIGNAL = Color.parseColor("#FFD21F");
 
         private JSONObject screen;          // zuletzt empfangener Bildschirm (null = noch keiner)
+
+        // Hintergrund in Linienfarbe; bei U7/U8 untere Hälfte in der zweiten Farbe
+        private static void drawLineColor(Canvas c, int[] lc, int bg, int W, int H) {
+            c.drawColor(bg);
+            if (lc == null || lc.length < 2) return;
+            Paint p = new Paint();
+            p.setColor(lc[1]);
+            c.drawRect(0, H / 2f, W, H, p);
+        }
         private String status = "";
         private String server = "";
         private boolean connected = false;
@@ -531,7 +550,8 @@ public class MainActivity extends Activity {
 
             String face = screen.optString("face", "idle");
             String line = screen.optString("line", "");
-            int bg = "U2".equals(line) ? U2 : "U3".equals(line) ? U3 : Color.BLACK;
+            int[] lc = LINE_COLORS.get(line);
+            int bg = lc != null ? lc[0] : Color.BLACK;
             String num = screen.isNull("num") ? "" : String.valueOf(screen.optInt("num"));
             canvas.drawColor(Color.BLACK);
 
@@ -540,17 +560,17 @@ public class MainActivity extends Activity {
                 case "info":       img(canvas, "info", 0, 0, 416, 416, k); break;
                 case "aussteigen": img(canvas, "aussteigen", 0, 0, 416, 416, k); break;
                 case "einsteigen":
-                    canvas.drawColor(bg);
+                    drawLineColor(canvas, lc, bg, W, H);
                     text(canvas, line, 208, 177, 160, k, Paint.Align.CENTER);
                     img(canvas, "icon-einsteigen", 121, 43, 161, 144, k);
                     break;
                 case "umsteigenHst":
-                    canvas.drawColor(bg);
+                    drawLineColor(canvas, lc, bg, W, H);
                     text(canvas, line, 208, 177, 160, k, Paint.Align.CENTER);
                     img(canvas, "icon-umsteigen", 143, 62, 129, 115, k);
                     break;
                 case "umsteigenFz":
-                    canvas.drawColor(bg);
+                    drawLineColor(canvas, lc, bg, W, H);
                     text(canvas, num, 208, 46, 116, k, Paint.Align.LEFT);
                     text(canvas, line, 208, 177, 160, k, Paint.Align.CENTER);
                     img(canvas, "icon-umsteigen", 91, 68, 99, 88, k);

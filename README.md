@@ -1,6 +1,6 @@
 # ÖPNV-Begleiter Simulator
 
-Prototyp für Service Design II: Eine Fahrt mit der Münchner U2 und U3 (inklusive Umstieg) durchspielen und sehen, was die Smartwatch anzeigt und wann sie vibriert. Das Ziel wird per Mikrofon gesagt (oder getippt), die Antworten der Uhr werden vorgelesen.
+Prototyp für Service Design II: Eine Fahrt mit der Münchner U-Bahn (U1 bis U8, inklusive Umstieg) durchspielen und sehen, was die Smartwatch anzeigt und wann sie vibriert. Das Ziel wird per Mikrofon gesagt (oder getippt), die Antworten der Uhr werden vorgelesen.
 
 ## Starten
 
@@ -22,15 +22,27 @@ Alternativ: `npm start`.
 - **Untere Uhr-Taste – Spracheingabe:** gedrückt halten, Ziel sagen, loslassen (wie ein Walkie-Talkie). Solange die Taste gedrückt ist, zeigt das Display das Mikrofon. Nur kurz angetippt → „Zum Sprechen Taste gedrückt halten.“ Per Tastatur: Enter startet, nochmal Enter beendet. Funktioniert in Chrome, Edge und Safari (Mikrofon erlauben). Ohne Spracherkennung springt der Cursor ins Textfeld, dann tippt man ein, was die Person sagt.
 - **Notfall:** beide Tasten zusammen gedrückt halten (ca. 1 s). Mit der Maus: Shift gedrückt halten und eine Taste halten. Ohne Zwei-Tasten-Griff: Knopf „Notfall auslösen“ unter der Uhr. Jeder Tastendruck bricht einen laufenden Notruf ab.
 - **Ton an/aus und Stimme:** unter der Uhr im Bereich „Ton und Stimme“ (Simulator-Einstellung). Bei „Ton aus“ stehen die Antworten weiter im Log mit „(stumm)“.
-- **Display:** runder Screen, 1:1 nach den Figma-Frames „Ready for dev“ (Datei UI-Watch): Idle, Einsteigen und Umsteigen in Linienfarbe (U2 rot, U3 orange), Umsteigen bzw. Aussteigen in der Bahn mit Zahl der Stationen, Aussteigen, Ohr bei einer Antwort der Uhr, Mikrofon bei der Spracheingabe, SOS beim Notfall (SOS und Glocke etwas kleiner als in Figma). Grafiken liegen in `assets/watch/`.
+- **Display:** runder Screen, 1:1 nach den Figma-Frames „Ready for dev“ (Datei UI-Watch): Idle, Einsteigen und Umsteigen in der Farbe der Linie (MVG-Farben U1–U8, U7 und U8 zweifarbig), Umsteigen bzw. Aussteigen in der Bahn mit Zahl der Stationen, Aussteigen, Ohr bei einer Antwort der Uhr, Mikrofon bei der Spracheingabe, SOS beim Notfall (SOS und Glocke etwas kleiner als in Figma). Grafiken liegen in `assets/watch/`.
 - **Vibration:** wenn die richtige Bahn einfährt (einsteigen), vor dem Umsteigebahnhof (umsteigen) und vor dem Ziel (aussteigen). Jede Situation hat ein eigenes Muster, siehe unten.
-- **Umsteigen:** Liegt das Ziel auf der anderen Linie, plant die Uhr den Umstieg an Scheidplatz oder Sendlinger Tor. Nach dem Aussteigen sagt die Uhr Anschluss, Richtung, Gleis und Besonderheiten der Haltestelle (z. B. „Rolltreppe nach oben“), auch auf Info. Fährt die Anschlussbahn ein, während diese Umstiegsansage noch läuft, gilt sie als verpasst (die Person ist noch auf dem Weg): keine Einsteige-Ansage, erst die nächste Bahn wird angesagt.
+- **Umsteigen:** Liegt das Ziel auf einer anderen Linie, plant die Uhr den Umstieg (höchstens zwei Umstiege). Nach dem Aussteigen sagt die Uhr Anschluss, Richtung, Gleis und Besonderheiten der Haltestelle (z. B. „Rolltreppe nach oben“), auch auf Info. Fährt die Anschlussbahn ein, während diese Umstiegsansage noch läuft, gilt sie als verpasst (die Person ist noch auf dem Weg): keine Einsteige-Ansage, erst die nächste Bahn wird angesagt.
 - **Richtung:** wird immer über die Endhaltestelle angesagt („U3 Richtung Fürstenried West, Gleis 2“) – beim Speichern des Ziels, auf Info, wenn die richtige Bahn einfährt und beim Umsteigen.
 - **Besondere Infos an Haltestellen:** `STATION_INFO` oben in `app.js` (Beispieldaten, vor Ort prüfen). Annahme: Die Person läuft immer rechts, Hinweise beziehen sich auf den rechten Handlauf.
 - **Fehler auslösen:** In der Präsentationsversion ausgeblendet (in `index.html` bei `errBtn` das Attribut `hidden` entfernen). Der Knopf zeigt an, welcher Fehler gerade möglich ist:
   „falsche Bahn“ (fremde Bahn hält am Bahnsteig), „Ausstieg verpassen“ (Bahn hält an der Umsteige-/Zielhaltestelle, ca. 6 s bei 1×)
   und „zu früh aussteigen“ (Bahn hält an einer anderen Haltestelle). Die Uhr warnt und leitet die Person danach zum Ziel.
 - **Log:** alle Tastendrücke, Eingaben, Ausgaben der Uhr, Durchsagen und Vibrationen.
+
+## Live-Daten (MVG)
+
+Rechts neben „Tempo“ steht der Schalter **Daten: Demo / Live (MVG)**. Live funktioniert nur, wenn der Simulator über die Bridge läuft (`uhr/Simulator-starten.command`) und der Mac Internet hat.
+
+- **Demo:** wie bisher – simulierte Züge, feste Fahrzeiten, Start/Pause/Tempo. Läuft ohne Internet.
+- **Live:** echte Abfahrten der MVG. Ziel eingeben, dann erscheint **„Echte Fahrt (MVG)“** mit den nächsten Verbindungen (die erste ist gewählt). Die Uhr sagt echte Linie, Richtung, Gleis und Abfahrtszeit an. Statt Start gibt es den Knopf **„Nächster Schritt“**: Wer den Simulator bedient, löst damit Einfahrt, Abfahrt und Ankunft an jeder Haltestelle selbst aus. Vibration und Ansagen kommen wie in der Demo.
+- **Geschätzte Züge:** Im Live-Modus zeigt der Plan Kreise mit gestricheltem Rand. Das sind die echten U-Bahnen, ihre Lage ist aber nur aus den Abfahrtszeiten geschätzt (`uhr/positionen.js`), keine Ortung.
+- **Ohne Internet:** Antwortet die MVG nicht, springt der Schalter zurück auf Demo. Fällt sie während der Fahrt aus, bleiben die letzten Daten stehen; die Uhrzeit dazu steht unter dem Plan.
+- **Quelle:** Daten: MVG, inoffizielle Schnittstelle, nur für Studienzwecke. Die Bridge fragt die MVG höchstens alle 30 Sekunden je Haltestelle (Zwischenspeicher in `uhr/mvg.js`).
+- **Im Terminal testen:** `node uhr/mvg.js Marienplatz` (Abfahrten), `node uhr/positionen.js` (geschätzte Züge).
+- **Netz neu erzeugen** (wenn sich Linien ändern): `node uhr/netz-erzeugen.js` schreibt `netz.js` neu und prüft die Reihenfolge gegen echte Fahrten.
 
 ## Barrierefreiheit (Präsentationsversion)
 
@@ -104,6 +116,7 @@ Halten und Sprechen wie im Simulator sowie Notfall mit beiden Tasten brauchen ei
 - `index.html` – Aufbau der Seite
 - `style.css` – Gestaltung
 - `app.js` – Simulation und Logik (Zeiten und Takt oben in der Datei einstellbar)
+- `netz.js` – U-Bahn-Netz U1–U8 (Haltestellen, Farben, Fahrzeiten), aus MVG-Daten erzeugt
 - `uhr/` – alles für die echte Uhr (siehe oben)
 
-Takt, Fahrzeiten und Gleise sind Beispieldaten.
+Im Demo-Modus sind Takt, Fahrzeiten und Gleise Beispieldaten.

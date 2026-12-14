@@ -25,6 +25,9 @@ Du brauchst: die Uhr, einen Mac und ein WLAN, in dem beide sind
 2. An der Uhr: App **„Begleiter“** öffnen. Sie findet den Mac von selbst, auf der Uhr steht dann „Connected ✓“.
 3. Im Simulator steht oben rechts über der Uhr **„Uhr: verbunden“**. Ab jetzt vibriert und spricht die echte Uhr.
 
+**Echte Daten:** Im Simulator rechts oben bei „Daten“ auf **Live (MVG)** stellen (Mac braucht Internet).
+Die Uhr bekommt dann echte Linie, Richtung, Gleis und Abfahrtszeit. Mehr dazu im README unter „Live-Daten“.
+
 Zum Beenden das Terminal-Fenster schließen.
 
 **Stimme:** Der Simulator am Mac spricht mit der Thorsten-Stimme (Modell in `assets/tts/`, läuft ohne Internet).
@@ -48,6 +51,8 @@ Beim ersten Start lädt das Skript einmal ein kleines Paket aus dem Internet. Fe
 
 - `begleiter-uhr.apk`: die Uhr-App (fertig gebaut)
 - `bridge.js`: verbindet Simulator und Uhr, liefert den Simulator aus und ruft im WLAN „hier bin ich“, damit die Uhr den Mac findet
+- `mvg.js`, `positionen.js`: holen die Live-Daten der MVG (mit Zwischenspeicher) und schätzen daraus die Zugpositionen
+- `netz-erzeugen.js`: erzeugt `../netz.js` (U-Bahn-Netz) aus MVG-Daten
 - `Uhr-installieren.command`, `Simulator-starten.command`: die beiden Doppelklick-Skripte
 
 ## Anzeige auf der Uhr
