@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=12">
+  <link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
   <a class="skip" href="#inhalt">Zum Inhalt springen</a>
@@ -17,7 +17,7 @@
   <header class="top">
     <div class="brand">
       <h1>ÖPNV-Begleiter</h1>
-      <p>Eine Fahrt mit U2 und U3, begleitet von der Smartwatch</p>
+      <p>Eine Fahrt mit der Münchner U-Bahn, begleitet von der Smartwatch</p>
     </div>
     <div class="view" role="group" aria-label="Anzeige">
       <label>Farben
@@ -96,7 +96,7 @@
     <!-- Rechte Spalte: Steuerung und Karte -->
     <section class="card mapcard" aria-labelledby="hMap">
       <div class="maphead">
-        <h2 id="hMap">Netzplan München <span class="lb u2">U2</span> <span class="lb u3">U3</span></h2>
+        <h2 id="hMap">Netzplan München <span id="lineBadges"></span></h2>
         <div class="controls" role="group" aria-label="Simulation steuern">
           <button class="btn primary play" id="play" type="button">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path id="playIcon" d="M7 4.5v15l12.5-7.5z"/></svg><span>Start</span>
@@ -122,7 +122,7 @@
       <!-- Nicht sichtbar: Status nur für Screenreader, Fehler-Knopf ausgeblendet (zum Einblenden „hidden“ entfernen) -->
       <p class="sr" id="maphint" role="status"></p>
       <button class="btn err" id="errBtn" type="button" aria-disabled="true" hidden>Fehler auslösen</button>
-      <div class="mapbox"><svg class="map" id="map" role="img" aria-label="Netzplan der U2 von Feldmoching bis Messestadt Ost und der U3 von Moosach bis Fürstenried West, Umstieg an Scheidplatz und Sendlinger Tor" aria-describedby="maphint"></svg></div>
+      <div class="mapbox"><svg class="map" id="map" role="img" aria-label="Netzplan der Münchner U-Bahn, Linien U1 bis U8" aria-describedby="maphint"></svg></div>
     </section>
   </main>
 
@@ -131,6 +131,7 @@
   <script src="assets/tts/ort.wasm.min.js"></script>
   <script src="assets/tts/piper_phonemize.js"></script>
   <script src="assets/tts/thorsten.js"></script>
-  <script src="app.js?v=12"></script>
+  <script src="netz.js?v=13"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>

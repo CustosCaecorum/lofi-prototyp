@@ -1,46 +1,59 @@
-/* ÖPNV-Begleiter Simulator – U2 + U3 mit Umstieg
+/* ÖPNV-Begleiter Simulator – Münchner U-Bahn U1 bis U8 mit Umstieg
  * Eingabe per Mikrofon (Spracherkennung im Browser) oder Textfeld, Ausgabe als Ansage, im Ausgabefeld und im Log.
  * Uhr-Tasten: oben = Info, unten = Spracheingabe, beide zusammen gedrückt halten = Notfall
  */
 
 // ---------- Netz ----------
-const LINES = {
-  U2: {
-    ends: ["Feldmoching", "Messestadt Ost"],
-    st: ["Feldmoching", "Hasenbergl", "Dülferstraße", "Harthof", "Am Hart", "Frankfurter Ring", "Milbertshofen",
-      "Scheidplatz", "Hohenzollernplatz", "Josephsplatz", "Theresienstraße", "Königsplatz", "Hauptbahnhof",
-      "Sendlinger Tor", "Fraunhoferstraße", "Kolumbusplatz", "Silberhornstraße", "Untersbergstraße", "Giesing",
-      "Karl-Preis-Platz", "Innsbrucker Ring", "Josephsburg", "Kreillerstraße", "Trudering", "Moosfeld",
-      "Messestadt West", "Messestadt Ost"]
-  },
-  U3: {
-    ends: ["Moosach", "Fürstenried West"],
-    st: ["Moosach", "Moosacher St.-Martins-Platz", "Oberwiesenfeld", "Olympiazentrum", "Petuelring",
-      "Scheidplatz", "Bonner Platz", "Münchner Freiheit", "Giselastraße", "Universität", "Odeonsplatz",
-      "Marienplatz", "Sendlinger Tor", "Goetheplatz", "Poccistraße", "Implerstraße", "Brudermühlstraße",
-      "Thalkirchen", "Obersendling", "Aidenbachstraße", "Machtlfinger Straße", "Forstenrieder Allee",
-      "Basler Straße", "Fürstenried West"]
-  }
-};
+// Linien und Haltestellen kommen aus netz.js (echte MVG-Daten, erzeugt mit uhr/netz-erzeugen.js).
+// U7 und U8 sind Verstärkerlinien (zweifarbig): Bei gleich langen Wegen nimmt die Route die Stammlinie.
+const LINES = {};
+for (const [id, l] of Object.entries(NETZ.lines)) {
+  LINES[id] = { ends: [l.st[0], l.st[l.st.length - 1]], st: l.st, color: l.color, color2: l.color2 || null, min: l.min };
+}
 const LINE_IDS = Object.keys(LINES);
 
-// Schematische Lage (x, y in Rastereinheiten) und Beschriftungsseite: r = rechts, l = links, d = schräg nach unten
+// Schematische Lage im Netzplan (x, y in Rastereinheiten). Die Beschriftung setzt der Plan selbst
+// (dort, wo sie nichts überdeckt). Optional dritter Wert = feste Seite: r, l, a (oben), b (unten),
+// d (schräg nach unten), u (schräg nach oben), dl (schräg links unten), ul (schräg links oben).
 const POS = {
-  "Feldmoching": [10, 1, "r"], "Hasenbergl": [10, 2, "r"], "Dülferstraße": [10, 3, "r"], "Harthof": [10, 4, "r"],
-  "Am Hart": [10, 5, "r"], "Frankfurter Ring": [10, 6, "r"], "Milbertshofen": [10, 7, "r"], "Scheidplatz": [10, 8, "r"],
-  "Hohenzollernplatz": [9, 9, "l"], "Josephsplatz": [8, 10, "l"], "Theresienstraße": [8, 11.33, "l"],
-  "Königsplatz": [8, 12.67, "l"], "Hauptbahnhof": [8, 14, "l"], "Sendlinger Tor": [10, 16, "l"],
-  "Fraunhoferstraße": [11, 17, "r"], "Kolumbusplatz": [12, 18, "r"], "Silberhornstraße": [13, 19, "r"],
-  "Untersbergstraße": [14, 20, "r"], "Giesing": [15, 21, "r"], "Karl-Preis-Platz": [16, 22, "r"],
-  "Innsbrucker Ring": [17, 23, "d"], "Josephsburg": [18.3, 23, "d"], "Kreillerstraße": [19.6, 23, "d"],
-  "Trudering": [20.9, 23, "d"], "Moosfeld": [22.2, 23, "d"], "Messestadt West": [23.5, 23, "d"], "Messestadt Ost": [24.8, 23, "d"],
-  "Moosach": [5, 3, "l"], "Moosacher St.-Martins-Platz": [6, 4, "l"], "Oberwiesenfeld": [7, 5, "l"],
-  "Olympiazentrum": [8, 6, "l"], "Petuelring": [9, 7, "l"], "Bonner Platz": [11, 9, "r"],
-  "Münchner Freiheit": [12, 10, "r"], "Giselastraße": [12, 11, "r"], "Universität": [12, 12, "r"],
-  "Odeonsplatz": [12, 13, "r"], "Marienplatz": [12, 14, "r"], "Goetheplatz": [10, 17, "l"], "Poccistraße": [10, 18, "l"],
-  "Implerstraße": [10, 19, "l"], "Brudermühlstraße": [10, 20, "l"], "Thalkirchen": [9, 21, "l"], "Obersendling": [8, 22, "l"],
-  "Aidenbachstraße": [7, 23, "l"], "Machtlfinger Straße": [6, 24, "l"], "Forstenrieder Allee": [5, 25, "l"],
-  "Basler Straße": [4, 26, "l"], "Fürstenried West": [3, 27, "l"]
+  // U2 Nord (Beschriftung rechts) und U2 Süd bis Hauptbahnhof (links)
+  "Feldmoching": [17, -0.5, "r"], "Hasenbergl": [17, 1, "r"], "Dülferstraße": [17, 2.5, "r"], "Harthof": [17, 4, "r"],
+  "Am Hart": [17, 5.5, "r"], "Frankfurter Ring": [17, 7, "r"], "Milbertshofen": [17, 8.5, "r"], "Scheidplatz": [17, 10, "r"],
+  "Hohenzollernplatz": [17, 11.5, "l"], "Josephsplatz": [17, 13, "l"], "Theresienstraße": [17, 14.5, "l"], "Königsplatz": [17, 16, "l"],
+  "Hauptbahnhof": [17, 17.5],
+  // U3 West (schräg nach links oben) und U1 Nord (links)
+  "Petuelring": [15, 10, "ul"], "Olympiazentrum": [13, 10, "ul"], "Oberwiesenfeld": [11, 10, "ul"], "Olympia-Einkaufszentrum": [9, 10, "ul"],
+  "Moosacher St.-Martins-Platz": [7, 10, "ul"], "Moosach": [5, 10, "ul"],
+  "Georg-Brauchle-Ring": [9, 11.5, "l"], "Westfriedhof": [9, 13, "l"], "Gern": [9, 14.5, "l"], "Rotkreuzplatz": [9, 16, "l"],
+  "Maillingerstraße": [10.5, 17.5, "dl"], "Stiglmaierplatz": [13.5, 17.5, "a"],
+  // U3/U6 Stammstrecke
+  "Bonner Platz": [20.5, 11], "Münchner Freiheit": [24, 12], "Giselastraße": [24, 13.5, "r"], "Universität": [24, 15, "r"],
+  "Odeonsplatz": [24, 17.5, "d"], "Marienplatz": [24, 21.5, "r"], "Sendlinger Tor": [22, 23.5, "l"],
+  // U6 Nord (rechts)
+  "Dietlindenstraße": [25.5, 10.5, "r"], "Nordfriedhof": [27, 9, "r"], "Alte Heide": [27, 7.5, "r"], "Studentenstadt": [27, 6, "r"],
+  "Freimann": [27, 4.5, "r"], "Kieferngarten": [27, 3, "r"], "Fröttmaning": [27, 1.5, "r"], "Garching-Hochbrück": [27, 0, "r"],
+  "Garching": [27, -1.5, "r"], "Garching, Forschungszentrum": [27, -3, "r"],
+  // U4/U5 Mitte und Ost
+  "Karlsplatz (Stachus)": [20.5, 17.5, "a"], "Lehel": [26, 17.5], "Max-Weber-Platz": [28, 17.5], "Prinzregentenplatz": [30, 17.5],
+  "Böhmerwaldplatz": [31.5, 16, "r"], "Richard-Strauss-Straße": [33, 14.5, "r"], "Arabellapark": [34.5, 13, "r"],
+  // U4/U5 West
+  "Theresienwiese": [15.5, 19, "l"], "Schwanthalerhöhe": [14, 20.5, "l"], "Heimeranplatz": [12.5, 22, "r"], "Westendstraße": [11, 23.5, "l"],
+  "Friedenheimer Straße": [9.5, 22, "l"], "Laimer Platz": [8, 20.5, "l"],
+  // U5 Ost und Süd (rechts)
+  "Ostbahnhof": [31.5, 21, "r"], "Innsbrucker Ring": [31.5, 26.5], "Michaelibad": [32.75, 27.75, "r"], "Quiddestraße": [34, 29, "r"],
+  "Neuperlach Zentrum": [35.25, 30.25, "r"], "Therese-Giehse-Allee": [36.5, 31.5, "r"], "Neuperlach Süd": [37.75, 32.75, "r"],
+  // U1/U2 Süd: U1 senkrecht (links), U2 waagrecht (schräg nach unten) und weiter nach Messestadt (schräg nach oben)
+  "Fraunhoferstraße": [23.5, 25, "r"], "Kolumbusplatz": [25, 26.5],
+  "Candidplatz": [25, 29.5, "l"], "Wettersteinplatz": [25, 31, "l"], "St.-Quirin-Platz": [25, 32.5, "l"], "Mangfallplatz": [25, 34, "l"],
+  "Silberhornstraße": [26.3, 26.5, "d"], "Untersbergstraße": [27.6, 26.5, "d"], "Giesing": [28.9, 26.5, "d"], "Karl-Preis-Platz": [30.2, 26.5, "d"],
+  "Josephsburg": [33, 26.5, "u"], "Kreillerstraße": [34.5, 26.5, "u"], "Trudering": [36, 26.5, "u"], "Moosfeld": [37.5, 26.5, "u"],
+  "Messestadt West": [39, 26.5, "u"], "Messestadt Ost": [40.5, 26.5, "u"],
+  // U3/U6 Süd
+  "Goetheplatz": [20.5, 25, "l"], "Poccistraße": [19, 26.5, "l"], "Implerstraße": [17.5, 28, "r"],
+  "Brudermühlstraße": [17.5, 31, "l"], "Thalkirchen": [17.5, 32.5, "l"], "Obersendling": [17.5, 34, "l"], "Aidenbachstraße": [17.5, 35.5, "l"],
+  "Machtlfinger Straße": [17.5, 37, "l"], "Forstenrieder Allee": [17.5, 38.5, "l"], "Basler Straße": [17.5, 40, "l"], "Fürstenried West": [17.5, 41.5, "l"],
+  "Harras": [16, 29.5, "ul"], "Partnachplatz": [14.5, 29.5, "ul"], "Westpark": [13, 29.5, "ul"], "Holzapfelkreuth": [11.5, 29.5, "ul"],
+  "Haderner Stern": [10, 29.5, "ul"], "Großhadern": [8.5, 29.5, "ul"], "Klinikum Großhadern": [7, 29.5, "ul"]
 };
 const ALL = [...new Set(LINE_IDS.flatMap(l => LINES[l].st))].sort((a, b) => a.localeCompare(b, "de"));
 
@@ -81,23 +94,31 @@ const PATTERNS = {
   announce: { label: "Ansage kommt", pattern: [250],                                 loop: false }  // kurz vor jeder Ansage, die man nicht selbst abgerufen hat
 };
 const SOS_MAX_MS = 10 * 60 * 1000;  // Sicherheitsgrenze: so lange klingelt der Notfall höchstens auf der echten Uhr
-const BRIDGE_URL = "ws://" + (location.hostname || "localhost") + ":3000/ws?role=simulator"; // watch-bridge auf dem Mac
+const BRIDGE_URL = "ws://" + (location.hostname || "localhost") + ":" + (location.port || "3000") + "/ws?role=simulator"; // watch-bridge auf dem Mac
 
 // ---------- Netz-Hilfen ----------
 const idx = (line, name) => LINES[line].st.indexOf(name);
 const linesAt = name => LINE_IDS.filter(l => idx(l, name) >= 0);
-const isHub = name => linesAt(name).length > 1;
+// Umsteigehaltestelle = hier verzweigen oder kreuzen sich Linien (mehr als zwei Nachbarhaltestellen)
+const NEIGHBORS = {};
+for (const l of LINE_IDS) LINES[l].st.forEach((n, k, st) => {
+  const set = (NEIGHBORS[n] ||= new Set());
+  if (k > 0) set.add(st[k - 1]);
+  if (k < st.length - 1) set.add(st[k + 1]);
+});
+const isHub = name => NEIGHBORS[name].size > 2;
 const dirName = (line, d) => (d > 0 ? LINES[line].ends[1] : LINES[line].ends[0]);
 const short = (line, d) => dirName(line, d).split(" ")[0];
 function gleis(line, d, station) {
-  const base = line === "U2" && isHub(station) ? 2 : 0;
+  // U2 hält an Scheidplatz und Sendlinger Tor an Gleis 3/4 (übrige Haltestellen: Gleis 1/2)
+  const base = line === "U2" && ["Scheidplatz", "Sendlinger Tor"].includes(station) ? 2 : 0;
   return "Gleis " + (base + (d > 0 ? 2 : 1));
 }
 function leg(line, from, to) {
   const a = idx(line, from), b = idx(line, to);
   return { line, from, to, dir: b > a ? 1 : -1, stops: Math.abs(b - a) };
 }
-// Route mit höchstens einem Umstieg
+// Route mit möglichst wenig Umstiegen (höchstens zwei), dann möglichst wenig Haltestellen
 function route(from, to) {
   if (from === to) return [];
   let best = null, cost = Infinity;
@@ -113,7 +134,23 @@ function route(from, to) {
     for (const x of LINES[la].st) {
       if (x === from || idx(lb, x) < 0) continue;
       const g1 = leg(la, from, x), g2 = leg(lb, x, to), c = g1.stops + g2.stops + 2;
-      if (c < cost) { cost = c; best = [g1, g2]; }
+      // gleich lang: lieber länger in der ersten Bahn bleiben (spät umsteigen, z. B. U6 bis Implerstraße)
+      if (c < cost || (c === cost && g1.stops > best[0].stops)) { cost = c; best = [g1, g2]; }
+    }
+  }
+  if (best) return best;
+  for (const la of linesAt(from)) for (const x of LINES[la].st) {
+    if (x === from) continue;
+    for (const lb of linesAt(x)) {
+      if (lb === la) continue;
+      for (const y of LINES[lb].st) {
+        if (y === x) continue;
+        for (const lc of linesAt(to)) {
+          if (lc === lb || idx(lc, y) < 0 || y === to) continue;
+          const g1 = leg(la, from, x), g2 = leg(lb, x, y), g3 = leg(lc, y, to), c = g1.stops + g2.stops + g3.stops + 4;
+          if (c < cost) { cost = c; best = [g1, g2, g3]; }
+        }
+      }
     }
   }
   return best;
@@ -201,6 +238,7 @@ function spawn(line, dir) {
   const tr = { id: S.nextId++, line, dir, pos: start, state: "dwell", at: start, wait: DWELL, next: start + dir };
   S.trains.push(tr);
   addTrainShape(tr);
+  arrive(tr, start);   // an der Endhaltestelle bereitgestellt: wie eine Einfahrt behandeln (sonst kann dort niemand einsteigen)
 }
 function stepTrains(dt) {
   for (const l of LINE_IDS) for (const d of [1, -1]) {
@@ -598,7 +636,7 @@ $("form").addEventListener("submit", e => {
 // Eingabefehler als Text am Feld, mit Vorschlag (die Uhr meldet ihn zusätzlich)
 function showDestError(q) {
   const d = $("dest"), hit = similarStation(q);
-  $("destError").textContent = "Fehler: „" + q + "“ nicht gefunden." + (hit ? " Meintest du " + hit + "?" : " Bitte Haltestelle der U2 oder U3 eingeben.");
+  $("destError").textContent = "Fehler: „" + q + "“ nicht gefunden." + (hit ? " Meintest du " + hit + "?" : " Bitte eine Haltestelle der Münchner U-Bahn eingeben.");
   d.setAttribute("aria-invalid", "true"); d.focus(); d.select();
 }
 function clearDestError() { $("destError").textContent = ""; $("dest").removeAttribute("aria-invalid"); }
@@ -698,7 +736,7 @@ $("clearLog").addEventListener("click", () => { S.log = []; renderLog(); });
 
 // ---------- Karte ----------
 const NS = "http://www.w3.org/2000/svg";
-const U = 28;
+const U = 36;
 const P = name => [POS[name][0] * U, POS[name][1] * U];
 const map = $("map");
 function el(tag, attrs, parent) {
@@ -707,41 +745,165 @@ function el(tag, attrs, parent) {
   if (parent) parent.appendChild(e);
   return e;
 }
+// Linienfarbe als CSS-Variable: die Farben je Farbschema (hell, dunkel, Kontrast) stehen in style.css
+const lineVar = l => { const v = l.toLowerCase(); return `--lc:var(--${v});--lc-on:var(--on-${v});--lc-train:var(--train-${v},var(--on-${v}));--lc2:var(--${v}b,var(--${v}))`; };
+
+// Abschnitte, auf denen mehrere Linien fahren: dort liegen die Linien nebeneinander (wie im MVG-Plan)
+const GAP = 8;
+const segKey = (a, b) => (a < b ? a + "|" + b : b + "|" + a);
+const SEG_LINES = {};
+for (const l of LINE_IDS) LINES[l].st.forEach((n, k, st) => { if (k) (SEG_LINES[segKey(st[k - 1], n)] ||= []).push(l); });
+const bandOffset = (line, a, b) => { const ls = SEG_LINES[segKey(a, b)] || [line]; return (ls.indexOf(line) - (ls.length - 1) / 2) * GAP; };
+function segNormal(a, b) {   // quer zum Abschnitt, immer in dieselbe Richtung (unabhängig von der Fahrtrichtung)
+  const [p, q] = a < b ? [a, b] : [b, a];
+  const [x1, y1] = P(p), [x2, y2] = P(q), len = Math.hypot(x2 - x1, y2 - y1) || 1;
+  return [-(y2 - y1) / len, (x2 - x1) / len];
+}
+const bandsAt = name => Math.max(1, ...Object.entries(SEG_LINES).filter(([k]) => k.split("|").includes(name)).map(([, ls]) => ls.length));
+const stationR = name => Math.max(isHub(name) ? 9 : 6, (bandsAt(name) - 1) / 2 * GAP + 7);
+
+// Größe des Plans
 {
   const xs = Object.values(POS).map(p => p[0] * U), ys = Object.values(POS).map(p => p[1] * U);
-  const x0 = Math.min(...xs) - 225, y0 = Math.min(...ys) - 56;
-  map.setAttribute("viewBox", `${x0} ${y0} ${Math.max(...xs) + 135 - x0} ${Math.max(...ys) + 58 - y0}`);
+  const x0 = Math.min(...xs) - 230, y0 = Math.min(...ys) - 70;
+  map.setAttribute("viewBox", `${x0} ${y0} ${Math.max(...xs) + 230 - x0} ${Math.max(...ys) + 70 - y0}`);
 }
+
+// Hindernisse für die automatische Beschriftung: Linien (Strecken), Haltestellen und Schilder (Kreise)
+const OBST = { segs: [], dots: [], labels: [] };
+function distPointSeg(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+  const t = l2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2)) : 0;
+  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+}
+function distSegSeg(a, b) {
+  const cross = (o, p, q) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
+  const [p1, p2] = a, [q1, q2] = b;
+  if (cross(p1, p2, q1) * cross(p1, p2, q2) < 0 && cross(q1, q2, p1) * cross(q1, q2, p2) < 0) return 0;
+  return Math.min(distPointSeg(...p1, ...q1, ...q2), distPointSeg(...p2, ...q1, ...q2), distPointSeg(...q1, ...p1, ...p2), distPointSeg(...q2, ...p1, ...p2));
+}
+
+// Linien zeichnen
+const routeLayer = el("g", {}, map);
 for (const l of LINE_IDS) {
-  el("polyline", { class: "route " + l, points: LINES[l].st.map(n => P(n).join(",")).join(" ") }, map);
-}
-// Liniennamen an den Enden: Linien sind so nicht nur an der Farbe zu erkennen
-for (const [l, name, dx, dy] of [["U2", "Feldmoching", 0, -32], ["U2", "Messestadt Ost", 44, 0], ["U3", "Moosach", 0, -32], ["U3", "Fürstenried West", 0, 34]]) {
-  const [x, y] = P(name), g = el("g", { class: "endlb " + l, transform: `translate(${x + dx},${y + dy})` }, map);
-  el("rect", { x: -27, y: -17, width: 54, height: 34, rx: 8 }, g);
-  el("text", { y: 9, "text-anchor": "middle" }, g).textContent = l;
-}
-const trainLayer = el("g", {}, map);
-const stationG = {};
-for (const name of ALL) {
-  const [x, y] = P(name), side = POS[name][2], hub = isHub(name);
-  const term = LINE_IDS.some(l => LINES[l].ends.includes(name));
-  const g = el("g", { class: "sg" }, map);
-  el("circle", { class: "hit", cx: x, cy: y, r: 12 }, g);
-  el("circle", { class: "st" + (hub ? " ic" : ""), cx: x, cy: y, r: hub ? 9 : 6 }, g);
-  let t;
-  if (side === "d") {
-    t = el("text", { class: "lbl", x: 24, y: 6, transform: `translate(${x},${y}) rotate(45)` }, g);
-  } else {
-    const off = hub ? 26 : 24;
-    t = el("text", { class: "lbl", x: side === "r" ? x + off : x - off, y: y + 7, "text-anchor": side === "r" ? "start" : "end" }, g);
+  const st = LINES[l].st;
+  let d = "";
+  for (let k = 1; k < st.length; k++) {
+    const a = st[k - 1], b = st[k], [nx, ny] = segNormal(a, b), o = bandOffset(l, a, b);
+    const [x1, y1] = P(a), [x2, y2] = P(b);
+    const A = [x1 + nx * o, y1 + ny * o], B = [x2 + nx * o, y2 + ny * o];
+    d += (k === 1 ? "M" : "L") + A.join(" ") + " L" + B.join(" ") + " ";
+    OBST.segs.push([A, B]);
   }
+  el("path", { class: "route " + l, style: lineVar(l), d }, routeLayer);
+  if (LINES[l].color2) el("path", { class: "route dash " + l, style: lineVar(l), d }, routeLayer);   // U7/U8 zweifarbig
+}
+for (const name of ALL) OBST.dots.push([...P(name), stationR(name)]);
+
+const trainLayer = el("g", {}, map);
+const stationG = {}, labelAt = {};
+// Mögliche Lagen der Beschriftung: Richtung der Schrift und Vorzug (kleiner = lieber)
+const SIDES = {
+  r: { dir: [1, 0], cost: 0 }, l: { dir: [-1, 0], cost: .2 }, d: { dir: [.7071, .7071], cost: .6 }, u: { dir: [.7071, -.7071], cost: .6 },
+  dl: { dir: [-.7071, .7071], cost: .8 }, ul: { dir: [-.7071, -.7071], cost: .8 }, a: { dir: [1, 0], cost: 1 }, b: { dir: [1, 0], cost: 1 }
+};
+function labelSeg(name, side, w) {
+  const [x, y] = P(name), off = stationR(name) + 14, s = SIDES[side];
+  if (side === "a" || side === "b") { const yy = side === "a" ? y - off - 4 : y + off + 4; return [[x - w / 2, yy], [x + w / 2, yy]]; }
+  return [[x + s.dir[0] * off, y + s.dir[1] * off], [x + s.dir[0] * (off + w), y + s.dir[1] * (off + w)]];
+}
+function labelCost(name, seg) {
+  let c = 0;
+  for (const S2 of OBST.segs) if (distSegSeg(seg, S2) < 14) c += 10;
+  for (const [cx, cy, cr] of OBST.dots) if ((cx !== P(name)[0] || cy !== P(name)[1]) && distPointSeg(cx, cy, ...seg[0], ...seg[1]) < cr + 12) c += 10;
+  for (const L of OBST.labels) if (distSegSeg(seg, L) < 22) c += 10;
+  return c;
+}
+function drawLabel(name, side) {
+  const g = stationG[name], t = g.querySelector("text.lbl"), [x, y] = P(name), off = stationR(name) + 14;
+  const rot = { d: 45, u: -45, dl: -45, ul: 45 }[side];
+  t.removeAttribute("transform");
+  if (rot != null) {
+    const back = side === "dl" || side === "ul";
+    Object.entries({ x: back ? -off : off, y: 7, "text-anchor": back ? "end" : "start", transform: `translate(${x},${y}) rotate(${rot})` }).forEach(([k, v]) => t.setAttribute(k, v));
+  } else if (side === "a" || side === "b") {
+    Object.entries({ x, y: side === "a" ? y - off + 3 : y + off + 11, "text-anchor": "middle" }).forEach(([k, v]) => t.setAttribute(k, v));
+  } else {
+    Object.entries({ x: side === "r" ? x + off : x - off, y: y + 7, "text-anchor": side === "r" ? "start" : "end" }).forEach(([k, v]) => t.setAttribute(k, v));
+  }
+}
+// Beschriftungen setzen: Umsteige- und Endhaltestellen zuerst, dann der Rest
+function layoutLabels() {
+  OBST.labels = [];
+  OBST.dots = OBST.dots.filter(d => !d.badge);   // Schilder werden danach neu gesetzt
+  const order = [...ALL].sort((a, b) => (isHub(b) || isTerm(b)) - (isHub(a) || isTerm(a)));
+  for (const name of order) {
+    const w = stationG[name].querySelector("text.lbl").getComputedTextLength() || name.length * 10;
+    const fixed = POS[name][2];
+    let best = null;
+    for (const side of fixed ? [fixed] : Object.keys(SIDES)) {
+      const seg = labelSeg(name, side, w), c = labelCost(name, seg) + SIDES[side].cost;
+      if (!best || c < best.c) best = { side, seg, c };
+    }
+    labelAt[name] = best;
+    OBST.labels.push(best.seg);
+    drawLabel(name, best.side);
+  }
+}
+const isTerm = name => LINE_IDS.some(l => LINES[l].ends.includes(name));
+for (const name of ALL) {
+  const [x, y] = P(name), hub = isHub(name);
+  const g = el("g", { class: "sg" }, map);
+  el("circle", { class: "hit", cx: x, cy: y, r: Math.max(12, stationR(name) + 4) }, g);
+  el("circle", { class: "st" + (hub ? " ic" : ""), cx: x, cy: y, r: stationR(name) }, g);
+  const t = el("text", { class: "lbl", x: x + 24, y: y + 7 }, g);
   t.textContent = name;
-  if (term) t.classList.add("term");
+  if (isTerm(name)) t.classList.add("term");
   if (hub) t.classList.add("ic");
   g.addEventListener("click", () => pickStation(name));
   stationG[name] = g;
 }
+// Liniennamen an den Enden: Linien sind so nicht nur an der Farbe zu erkennen
+const BADGE_R = 30;
+// Feste Lage für Schilder an engen Stellen (Rastereinheiten): "Linie:Endhaltestelle"
+const BADGE_AT = { "U1:Olympia-Einkaufszentrum": [10.75, 12.25], "U7:Olympia-Einkaufszentrum": [10.75, 13.6] };
+const freeAt = (x, y, r) => !OBST.segs.some(([A, B]) => distPointSeg(x, y, ...A, ...B) < r + 4)
+  && !OBST.dots.some(([cx, cy, cr]) => Math.hypot(x - cx, y - cy) < r + cr + 2)
+  && !OBST.labels.some(([A, B]) => distPointSeg(x, y, ...A, ...B) < r + 10);
+const badgeLayer = el("g", {}, map);
+function placeBadges() {
+badgeLayer.replaceChildren();
+OBST.dots = OBST.dots.filter(d => !d.badge);
+for (const l of LINE_IDS) {
+  const st = LINES[l].st;
+  for (const [end, prev] of [[st[0], st[1]], [st[st.length - 1], st[st.length - 2]]]) {
+    const [x, y] = P(end), [px, py] = P(prev), len = Math.hypot(x - px, y - py) || 1;
+    const ux = (x - px) / len, uy = (y - py) / len, base = stationR(end) + BADGE_R + 4;
+    // zuerst in Verlängerung der Linie, sonst rundherum, sonst weiter weg
+    let spot = null;
+    for (const dist of [base, base + 30, base + 60, base + 100]) {
+      for (const ang of [0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180]) {
+        const r = ang * Math.PI / 180, vx = ux * Math.cos(r) - uy * Math.sin(r), vy = ux * Math.sin(r) + uy * Math.cos(r);
+        if (freeAt(x + vx * dist, y + vy * dist, BADGE_R)) { spot = [x + vx * dist, y + vy * dist]; break; }
+      }
+      if (spot) break;
+    }
+    spot = spot || [x + ux * base, y + uy * base];
+    if (BADGE_AT[l + ":" + end]) spot = BADGE_AT[l + ":" + end].map(v => v * U);
+    const g = el("g", { class: "endlb " + l, style: lineVar(l), transform: `translate(${spot[0]},${spot[1]})` }, badgeLayer);
+    el("rect", { x: -27, y: -17, width: 54, height: 34, rx: 8 }, g);
+    if (LINES[l].color2) el("path", { class: "half", d: "M27 -17 L27 9 Q27 17 19 17 L-5 17 Z" }, g);
+    el("text", { y: 9, "text-anchor": "middle" }, g).textContent = l;
+    const dot = [spot[0], spot[1], BADGE_R]; dot.badge = true;
+    OBST.dots.push(dot);
+  }
+}
+}
+
+layoutLabels(); placeBadges();
+// Schrift Atkinson Hyperlegible lädt nach: dann Breiten neu messen, Beschriftung und Schilder neu setzen
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { layoutLabels(); placeBadges(); });
+
 function makeFlag(text, cls) {
   const g = el("g", { class: "flag " + cls, visibility: "hidden" }, map);
   const w = text.length * 10 + 16;
@@ -759,21 +921,25 @@ el("path", { class: "fig", d: "M-5.5 7 Q-5.5 0 0 0 Q5.5 0 5.5 7 Z" }, personG);
 
 const trainShapes = new Map();
 function addTrainShape(tr) {
-  const g = el("g", { class: "train " + tr.line }, trainLayer);
+  const g = el("g", { class: "train " + tr.line, style: lineVar(tr.line) }, trainLayer);
   el("circle", { class: "body", r: 10 }, g);
   el("text", { y: 5, "text-anchor": "middle" }, g).textContent = tr.line.slice(1);   // Ziffer zusätzlich zur Farbe
   trainShapes.set(tr.id, g);
 }
-function trainXY(tr) {
-  const st = LINES[tr.line].st;
-  const a = Math.floor(Math.min(tr.pos, st.length - 1)), b = Math.min(a + 1, st.length - 1), f = tr.pos - a;
-  const [x1, y1] = P(st[a]), [x2, y2] = P(st[b === a ? Math.max(a - 1, 0) : b]);
+// Lage eines Zugs auf seiner Linie (pos = Haltestellennummer mit Nachkommastelle)
+function lineXY(line, pos, dir) {
+  const st = LINES[line].st;
+  const a = Math.floor(Math.max(0, Math.min(pos, st.length - 1))), b = Math.min(a + 1, st.length - 1), f = Math.max(0, pos - a);
+  const A = st[a], B = st[b === a ? Math.max(a - 1, 0) : b];
+  const [x1, y1] = P(A), [x2, y2] = P(B);
   const x = b === a ? x1 : x1 + (x2 - x1) * f, y = b === a ? y1 : y1 + (y2 - y1) * f;
+  const [nx, ny] = segNormal(A, B), o = bandOffset(line, A, B);
   let dx = x2 - x1, dy = y2 - y1;
   if (b === a) { dx = -dx; dy = -dy; }
-  const len = Math.hypot(dx, dy) || 1, off = 11 * tr.dir;
-  return [x - (dy / len) * off, y + (dx / len) * off];
+  const len = Math.hypot(dx, dy) || 1, off = 4 * dir;   // Richtungen leicht versetzt
+  return [x + nx * o - (dy / len) * off, y + ny * o + (dx / len) * off];
 }
+const trainXY = tr => lineXY(tr.line, tr.pos, tr.dir);
 function pickStation(name) {
   if (S.run !== "stopped") return;
   S.home = name;
@@ -784,16 +950,15 @@ function pickStation(name) {
 // Auswahlliste = gleichwertige Alternative zum Anklicken der Karte (Tastatur, Screenreader)
 $("startStation").innerHTML = ALL.map(s => `<option${s === START ? " selected" : ""}>${s}</option>`).join("");
 $("startStation").addEventListener("change", e => { userAction(); pickStation(e.target.value); });
+// Liniennamen oben in der Überschrift des Netzplans
+$("lineBadges").innerHTML = LINE_IDS.map(l => `<span class="lb${LINES[l].color2 ? " dual" : ""}" style="${lineVar(l)}">${l}</span>`).join(" ");
 function placeFlag(flag, name) {
   if (!name) { flag.setAttribute("visibility", "hidden"); return; }
-  const [x, y] = P(name), side = POS[name][2];
-  let w = 80;
-  try { w = stationG[name].querySelector("text").getComputedTextLength(); } catch (e) {}
-  const off = isHub(name) ? 26 : 24;
+  const [x, y] = P(name), lab = labelAt[name], r = stationR(name);
   let tx, ty = y;
-  if (side === "r") tx = x + off + w + 8;
-  else if (side === "l") tx = x - off - w - 8 - flag.w;
-  else { tx = x - flag.w / 2; ty = y - 24; }
+  if (lab && lab.side === "r") tx = lab.seg[1][0] + 8;
+  else if (lab && lab.side === "l") tx = lab.seg[1][0] - 8 - flag.w;
+  else { tx = x - flag.w / 2; ty = lab && lab.side === "a" ? y + r + 18 : y - r - 18; }
   flag.setAttribute("visibility", "visible");
   flag.setAttribute("transform", `translate(${tx},${ty})`);
 }
@@ -1076,7 +1241,7 @@ const ICON_LABEL = { board: "Einsteigen", transfer: "Umsteigen", alight: "Ausste
 // ---------- Darstellung ----------
 // ---------- Uhr-Display nach Figma (UI-Watch, Frames „Ready for dev“) ----------
 // Alle Screens sind 416 × 416 px aufgebaut wie in Figma und werden auf die Uhrgröße skaliert.
-const LINE_COLOR = { U2: "#C4122F", U3: "#EC6C1C" };
+const LINE_COLOR = Object.fromEntries(LINE_IDS.map(l => [l, LINES[l].color]));   // Uhr-Display: Hauptfarbe der Linie
 const WATCH_ASSET = "assets/watch/";
 // Welcher Figma-Screen gerade gilt
 function screenContent() {

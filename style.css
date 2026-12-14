@@ -15,9 +15,17 @@
   --on-accent: #FFFFFF;
   --top: #FFFFFF;
   --on-top: #1A1A1A;
+  /* Linienfarben der MVG. Weiß auf Orange/Grün/Ocker nur ca. 3:1, deshalb nur für große fette Schrift;
+     in den kleinen Zug-Kreisen steht dort schwarze Schrift. U7 und U8 sind zweifarbig (--u7b, --u8b). */
+  --u1: #52822F;  --on-u1: #FFFFFF;
   --u2: #C4122F;  --on-u2: #FFFFFF;
-  --u3: #EC6B1D;  --on-u3: #FFFFFF;  /* Weiß auf Orange nur 3,1:1, deshalb nur für große fette Schrift */
-  --train-u3: #000000;
+  --u3: #EC6B1D;  --on-u3: #FFFFFF;
+  --u4: #00A984;  --on-u4: #FFFFFF;
+  --u5: #BC7A00;  --on-u5: #FFFFFF;
+  --u6: #0065B0;  --on-u6: #FFFFFF;
+  --u7: var(--u1); --u7b: var(--u2); --on-u7: var(--on-u1);
+  --u8: var(--u2); --u8b: var(--u3); --on-u8: var(--on-u2);
+  --train-u3: #000000; --train-u4: #000000; --train-u5: #000000;
   --vib: #9A3D00;
   --danger: #B3141F;
   --on-danger: #FFFFFF;
@@ -31,17 +39,20 @@
   :root:not([data-theme="light"]):not([data-theme="contrast"]) {
     --bg: #111; --surface: #1C1C1C; --soft: #262626; --fg: #F4F4F4; --muted: #C4C4C4; --line: #404040; --ctl: #919191; --top: #1C1C1C; --on-top: #F4F4F4;
     --accent: #F4F4F4; --on-accent: #111; --u2: #FF5F75; --on-u2: #000; --u3: #FF8A3D; --on-u3: #000;
+    --u1: #7CC35A; --on-u1: #000; --u4: #33D1A8; --on-u4: #000; --u5: #E6A23A; --on-u5: #000; --u6: #5AA7F0; --on-u6: #000;
     --vib: #FFB27A; --danger: #FF8A8A; --on-danger: #000; --zz: #FFD21F; --focus: #FFD21F; color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #111; --surface: #1C1C1C; --soft: #262626; --fg: #F4F4F4; --muted: #C4C4C4; --line: #404040; --ctl: #919191; --top: #1C1C1C; --on-top: #F4F4F4;
   --accent: #F4F4F4; --on-accent: #111; --u2: #FF5F75; --on-u2: #000; --u3: #FF8A3D; --on-u3: #000;
+  --u1: #7CC35A; --on-u1: #000; --u4: #33D1A8; --on-u4: #000; --u5: #E6A23A; --on-u5: #000; --u6: #5AA7F0; --on-u6: #000;
   --vib: #FFB27A; --danger: #FF8A8A; --on-danger: #000; --zz: #FFD21F; --focus: #FFD21F; color-scheme: dark;
 }
 :root[data-theme="contrast"] {
   --bg: #000; --surface: #000; --soft: #000; --fg: #FFF; --muted: #FFF; --line: #FFF; --ctl: #FFF;
   --accent: #FFE14D; --on-accent: #000; --top: #000; --on-top: #FFF; --u2: #FF7A8C; --on-u2: #000; --u3: #FFA057; --on-u3: #000;
+  --u1: #8FE06A; --on-u1: #000; --u4: #4DF0C4; --on-u4: #000; --u5: #FFC14D; --on-u5: #000; --u6: #7DBDFF; --on-u6: #000;
   --vib: #FFE14D; --danger: #FF9C9C; --on-danger: #000; --zz: #FFE14D; --focus: #00E5FF; color-scheme: dark;
 }
 :root[data-size="125"] { font-size: 125%; }
@@ -190,11 +201,14 @@ summary h2 { display: inline; margin-left: .25rem; }
 .mapopts { align-items: flex-end; }
 .field { display: flex; flex-direction: column; gap: .125rem; min-width: 0; } .field.grow { flex: 1 1 14rem; }
 .lb { border-radius: .375rem; padding: .05rem .5rem; }
-.lb.u2 { background: var(--u2); color: var(--on-u2); } .lb.u3 { background: var(--u3); color: var(--on-u3); }
+.lb { background: var(--lc); color: var(--lc-on); }
+.lb.dual { background: linear-gradient(135deg, var(--lc) 55%, var(--lc2) 55%); }
+#lineBadges { display: inline-flex; flex-wrap: wrap; gap: .25rem; vertical-align: middle; }
 .mapbox { display: flex; justify-content: center; }
 svg.map { width: 100%; max-height: 60rem; font-family: var(--font); }
 .route { fill: none; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; }
-.route.U2 { stroke: var(--u2); } .route.U3 { stroke: var(--u3); }
+.route { stroke: var(--lc); }
+.route.dash { stroke: var(--lc2); stroke-dasharray: 12 12; stroke-linecap: butt; }   /* U7/U8: zweite Farbe gestrichelt */
 .st { fill: var(--surface); stroke: var(--fg); stroke-width: 2.5; }
 .st.ic { stroke-width: 4; }
 .lbl { fill: var(--fg); font-size: 20px; }
@@ -208,9 +222,9 @@ svg.map { width: 100%; max-height: 60rem; font-family: var(--font); }
 .flag.xfer rect { fill: var(--fg); }
 .flag text { fill: var(--on-accent); font-size: 14px; font-weight: 700; }
 .flag.xfer text { fill: var(--surface); }
-.endlb.U2 rect, .train.U2 circle.body { fill: var(--u2); } .endlb.U3 rect, .train.U3 circle.body { fill: var(--u3); }
+.endlb rect, .train circle.body { fill: var(--lc); } .endlb .half { fill: var(--lc2); }
 .endlb text { font-size: 26px; font-weight: 700; } .train text { font-size: 14px; font-weight: 700; }
-.U2 text { fill: var(--on-u2); } .U3 text { fill: var(--on-u3); } .train.U3 text { fill: var(--train-u3); }
+.endlb text { fill: var(--lc-on); } .train text { fill: var(--lc-train); }
 .train circle.body { stroke: var(--surface); stroke-width: 2; }
 .train.mine circle.body { stroke: var(--accent); stroke-width: 5; r: 13px; }
 .train.mine text { font-size: 15px; }
