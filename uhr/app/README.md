@@ -1,4 +1,4 @@
-# Uhr-App „WoZ Watch" (Quellcode)
+# Uhr-App „Begleiter“ (Quellcode)
 
 `src/de/woz/watch/MainActivity.java` ist die komplette Uhr-App. Sie
 

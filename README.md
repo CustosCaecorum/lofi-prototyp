@@ -19,7 +19,7 @@ Alternativ: `npm start`.
 - **Ziel eingeben:** untere Uhr-Taste drücken und das Ziel sagen (z. B. „Obersendling“ oder „Ich will zum Marienplatz“). Alternativ ins Feld „Zielhaltestelle“ über der Karte tippen.
 - **Start / Pause / Abbrechen:** oben rechts. „Abbrechen“ bricht alles ab: Fahrt, Ziel, Notruf, Zuhören, Ansage und Vibration; die Person steht wieder an der Starthaltestelle und man kann die Haltestelle wechseln.
 - **Obere Uhr-Taste – Info:** Abfahrt und Gleis an der Haltestelle, nächste Haltestelle während der Fahrt.
-- **Untere Uhr-Taste – Spracheingabe:** gedrückt halten, Ziel sagen, loslassen (wie ein Walkie-Talkie). Solange die Taste gedrückt ist, zeigt das Display das Mikrofon. Nur kurz angetippt → „Zum Sprechen Taste gedrückt halten.“ Per Tastatur: Enter startet, nochmal Enter beendet. Funktioniert in Chrome, Edge und Safari (Mikrofon erlauben). Ohne Spracherkennung springt der Cursor ins Textfeld, dann tippt der Wizard, was die Person sagt.
+- **Untere Uhr-Taste – Spracheingabe:** gedrückt halten, Ziel sagen, loslassen (wie ein Walkie-Talkie). Solange die Taste gedrückt ist, zeigt das Display das Mikrofon. Nur kurz angetippt → „Zum Sprechen Taste gedrückt halten.“ Per Tastatur: Enter startet, nochmal Enter beendet. Funktioniert in Chrome, Edge und Safari (Mikrofon erlauben). Ohne Spracherkennung springt der Cursor ins Textfeld, dann tippt man ein, was die Person sagt.
 - **Notfall:** beide Tasten zusammen gedrückt halten (ca. 1 s). Mit der Maus: Shift gedrückt halten und eine Taste halten. Ohne Zwei-Tasten-Griff: Knopf „Notfall auslösen“ unter der Uhr. Jeder Tastendruck bricht einen laufenden Notruf ab.
 - **Ton an/aus und Stimme:** unter der Uhr im Bereich „Ton und Stimme“ (Simulator-Einstellung). Bei „Ton aus“ stehen die Antworten weiter im Log mit „(stumm)“.
 - **Display:** runder Screen, 1:1 nach den Figma-Frames „Ready for dev“ (Datei UI-Watch): Idle, Einsteigen und Umsteigen in Linienfarbe (U2 rot, U3 orange), Umsteigen bzw. Aussteigen in der Bahn mit Zahl der Stationen, Aussteigen, Ohr bei einer Antwort der Uhr, Mikrofon bei der Spracheingabe, SOS beim Notfall (SOS und Glocke etwas kleiner als in Figma). Grafiken liegen in `assets/watch/`.
@@ -27,7 +27,7 @@ Alternativ: `npm start`.
 - **Umsteigen:** Liegt das Ziel auf der anderen Linie, plant die Uhr den Umstieg an Scheidplatz oder Sendlinger Tor. Nach dem Aussteigen sagt die Uhr Anschluss, Richtung, Gleis und Besonderheiten der Haltestelle (z. B. „Rolltreppe nach oben“), auch auf Info. Fährt die Anschlussbahn ein, während diese Umstiegsansage noch läuft, gilt sie als verpasst (die Person ist noch auf dem Weg): keine Einsteige-Ansage, erst die nächste Bahn wird angesagt.
 - **Richtung:** wird immer über die Endhaltestelle angesagt („U3 Richtung Fürstenried West, Gleis 2“) – beim Speichern des Ziels, auf Info, wenn die richtige Bahn einfährt und beim Umsteigen.
 - **Besondere Infos an Haltestellen:** `STATION_INFO` oben in `app.js` (Beispieldaten, vor Ort prüfen). Annahme: Die Person läuft immer rechts, Hinweise beziehen sich auf den rechten Handlauf.
-- **Fehler auslösen (Wizard):** In der Präsentationsversion ausgeblendet (in `index.html` bei `errBtn` das Attribut `hidden` entfernen). Der Knopf zeigt an, welcher Fehler gerade möglich ist:
+- **Fehler auslösen:** In der Präsentationsversion ausgeblendet (in `index.html` bei `errBtn` das Attribut `hidden` entfernen). Der Knopf zeigt an, welcher Fehler gerade möglich ist:
   „falsche Bahn“ (fremde Bahn hält am Bahnsteig), „Ausstieg verpassen“ (Bahn hält an der Umsteige-/Zielhaltestelle, ca. 6 s bei 1×)
   und „zu früh aussteigen“ (Bahn hält an einer anderen Haltestelle). Die Uhr warnt und leitet die Person danach zum Ziel.
 - **Log:** alle Tastendrücke, Eingaben, Ausgaben der Uhr, Durchsagen und Vibrationen.
@@ -86,7 +86,7 @@ Alles Nötige liegt im Ordner `uhr/`: fertige Uhr-App, Bridge und zwei Doppelkli
 Schritt-für-Schritt-Anleitung: [uhr/ANLEITUNG.md](uhr/ANLEITUNG.md).
 
 Kurz: einmal `uhr/Uhr-installieren.command`, danach bei jedem Test `uhr/Simulator-starten.command`
-doppelklicken und auf der Uhr die App „WoZ Watch“ öffnen. Die Uhr findet den Mac im WLAN von selbst.
+doppelklicken und auf der Uhr die App „Begleiter“ öffnen. Die Uhr findet den Mac im WLAN von selbst.
 
 Tasten der echten Uhr: Die Uhr-App ist noch auf dem Stand mit drei Tasten und meldet nur „gedrückt“ oder „1,2 s gehalten“
 (kein Loslassen, keine zwei Tasten gleichzeitig). Der Simulator ordnet das deshalb so zu:

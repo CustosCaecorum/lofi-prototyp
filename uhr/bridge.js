@@ -2,7 +2,7 @@
 //  Uhr-Bridge für den ÖPNV-Begleiter-Simulator (läuft auf dem Mac)
 //
 //  - liefert den Simulator aus:        http://localhost:3000
-//  - WebSocket /ws?role=wizard  ← der Simulator im Browser
+//  - WebSocket /ws?role=simulator ← der Simulator im Browser
 //  - WebSocket /ws?role=watch   ← die Wear-OS-App auf der Uhr
 //  - /api/…                     ← MVG-Live-Daten für den Simulator (über mvg.js, mit Cache)
 //  - ruft alle 2 s per UDP ins WLAN "ich bin hier" (Port 47800),
@@ -125,15 +125,15 @@ const server = http.createServer((req, res) => {
 
 const wss = new WebSocketServer({ server, path: '/ws' });
 const watches = new Map(); // Socket → Infos aus dem "hello" der Uhr
-const wizards = new Set();
+const simulators = new Set();
 
 const time = () => new Date().toLocaleTimeString('de-DE');
 function sendJson(socket, obj) {
   if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(obj));
 }
 const watchSummary = () => ({ event: 'watches', count: watches.size, watches: [...watches.values()] });
-function broadcastToWizards(obj) {
-  for (const w of wizards) sendJson(w, obj);
+function broadcastToSimulators(obj) {
+  for (const w of simulators) sendJson(w, obj);
 }
 
 wss.on('connection', (socket, req) => {
@@ -145,7 +145,7 @@ wss.on('connection', (socket, req) => {
   if (role === 'watch') {
     watches.set(socket, { address: who });
     console.log(`${time()}  ⌚ Uhr verbunden (${who})`);
-    broadcastToWizards(watchSummary());
+    broadcastToSimulators(watchSummary());
 
     socket.on('message', (raw) => {
       let msg;
@@ -154,22 +154,22 @@ wss.on('connection', (socket, req) => {
         watches.set(socket, { address: who, ...msg });
         const voice = msg.tts === 'ok' ? 'deutsche Stimme ok' : `keine deutsche Stimme (${msg.tts}) – der Mac spricht`;
         console.log(`${time()}  ⌚ ${msg.device} · Android ${msg.android} · ${voice}`);
-        broadcastToWizards(watchSummary());
+        broadcastToSimulators(watchSummary());
       } else {
-        broadcastToWizards({ ...msg, event: 'watch-status' });
+        broadcastToSimulators({ ...msg, event: 'watch-status' });
       }
     });
 
     socket.on('close', () => {
       watches.delete(socket);
       console.log(`${time()}  ⌚ Uhr getrennt (${who})`);
-      broadcastToWizards(watchSummary());
+      broadcastToSimulators(watchSummary());
     });
     return;
   }
 
   // Alles andere ist ein Simulator im Browser
-  wizards.add(socket);
+  simulators.add(socket);
   console.log(`${time()}  🖥  Simulator verbunden`);
   sendJson(socket, watchSummary());
 
@@ -188,7 +188,7 @@ wss.on('connection', (socket, req) => {
   });
 
   socket.on('close', () => {
-    wizards.delete(socket);
+    simulators.delete(socket);
     console.log(`${time()}  🖥  Simulator getrennt`);
   });
 });
@@ -240,7 +240,7 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log('\nUhr-Bridge läuft.\n');
   console.log(`Simulator:  http://localhost:${PORT}`);
   console.log(`Mac im WLAN: ${ips.join(', ') || '(kein WLAN gefunden)'}`);
-  console.log('\nJetzt die App "WoZ Watch" auf der Uhr öffnen – sie findet den Mac von selbst.');
+  console.log('\nJetzt die App "Begleiter" auf der Uhr öffnen – sie findet den Mac von selbst.');
   console.log('Zum Beenden dieses Fenster schließen (oder Ctrl+C).\n');
   checkMvg();
 });

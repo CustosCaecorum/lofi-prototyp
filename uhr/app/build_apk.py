@@ -16,7 +16,10 @@ for i in zin.infolist():
     if n.startswith("META-INF/") and n.endswith((".RSA", ".SF", ".MF", ".DSA")): continue
     if n == "classes3.dex":
         add(n, open(dex, "rb").read(), zipfile.ZIP_DEFLATED); continue
-    add(n, zin.read(n), zipfile.ZIP_STORED if n == "resources.arsc" else i.compress_type)
+    data = zin.read(n)
+    if n == "resources.arsc":   # App-Name auf der Uhr (gleich lang, damit die Datei gültig bleibt)
+        data = data.replace(b"WoZ Watch", b"Begleiter")
+    add(n, data, zipfile.ZIP_STORED if n == "resources.arsc" else i.compress_type)
 import glob, os
 for f in sorted(glob.glob(os.path.expanduser("~/mnt/laurin-erste-demo/uhr/app/assets/watch/*.png"))):
     add("assets/watch/"+os.path.basename(f), open(f,"rb").read(), zipfile.ZIP_STORED)

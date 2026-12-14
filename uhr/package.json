@@ -1,5 +1,5 @@
 {
-  "name": "woz-uhr-bridge",
+  "name": "begleiter-uhr-bridge",
   "version": "1.0.0",
   "private": true,
   "description": "Verbindet den ÖPNV-Begleiter-Simulator mit der Wear-OS-Uhr",

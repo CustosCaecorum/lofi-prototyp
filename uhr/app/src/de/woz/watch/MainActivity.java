@@ -54,7 +54,7 @@ import okhttp3.WebSocket;
 import okhttp3.WebSocketListener;
 
 /**
- * WoZ Watch: Gegenstelle der Uhr zum ÖPNV-Begleiter-Simulator.
+ * Begleiter: Gegenstelle der Uhr zum ÖPNV-Begleiter-Simulator.
  * Empfängt über die Bridge (WebSocket) Befehle: vibrate, stopVibration, speak, stopSpeech und
  * screen (Bildschirm der Uhr). Findet den Mac per UDP-Ruf (Port 47800) oder über das Intent-Extra "server".
  */
@@ -581,7 +581,7 @@ public class MainActivity extends Activity {
             canvas.drawColor(Color.BLACK);
             TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
             int textW = (int) (W * 0.76f);
-            StaticLayout t = lay("WoZ Watch", 40 * k, Color.WHITE, true, textW);
+            StaticLayout t = lay("Begleiter", 40 * k, Color.WHITE, true, textW);
             StaticLayout s = lay(status.isEmpty() ? " " : status, 24 * k, Color.parseColor("#9AA3AD"), false, textW);
             StaticLayout u = lay(server.isEmpty() ? " " : server.replace("ws://", "").replace("/ws", ""), 18 * k, Color.parseColor("#5C6670"), false, textW);
             float gap = 12 * k;

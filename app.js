@@ -81,7 +81,7 @@ const PATTERNS = {
   announce: { label: "Ansage kommt", pattern: [250],                                 loop: false }  // kurz vor jeder Ansage, die man nicht selbst abgerufen hat
 };
 const SOS_MAX_MS = 10 * 60 * 1000;  // Sicherheitsgrenze: so lange klingelt der Notfall höchstens auf der echten Uhr
-const BRIDGE_URL = "ws://" + (location.hostname || "localhost") + ":3000/ws?role=wizard"; // watch-bridge auf dem Mac
+const BRIDGE_URL = "ws://" + (location.hostname || "localhost") + ":3000/ws?role=simulator"; // watch-bridge auf dem Mac
 
 // ---------- Netz-Hilfen ----------
 const idx = (line, name) => LINES[line].st.indexOf(name);
@@ -131,8 +131,8 @@ const S = {
   vib: null, boardTrain: null, sos: false, temp: null, log: [], quiet: false,
   speech: true,           // Sprachausgabe an/aus (Knopf „Ton“ unter der Uhr), am Anfang an
   listening: false,       // Uhr hört gerade zu (Spracheingabe)
-  wrongTrain: false,      // Wizard-Fehler: Person sitzt in der falschen Bahn (Warnung bei Abfahrt)
-  missed: false           // Wizard-Fehler: Person bleibt sitzen, obwohl sie aussteigen sollte
+  wrongTrain: false,      // Testfehler: Person sitzt in der falschen Bahn (Warnung bei Abfahrt)
+  missed: false           // Testfehler: Person bleibt sitzen, obwohl sie aussteigen sollte
 };
 function resetSpawns() {
   S.nextSpawn = {};
@@ -251,7 +251,7 @@ function arrive(tr, i) {
 }
 function depart(tr) {
   const st = LINES[tr.line].st, i = tr.at, name = st[i], p = S.person;
-  let warn = null;   // Warnung, die bei dieser Abfahrt gesagt wird (Wizard-Fehler)
+  let warn = null;   // Warnung, die bei dieser Abfahrt gesagt wird (Testfehler)
   if (!S.quiet) {
     if (S.vib === "board" && S.boardTrain === tr.id && p.where === "station" && p.station === name) {
       const f = firstLeg(name);
@@ -289,7 +289,7 @@ function depart(tr) {
     }
   }
 }
-// ---------- Wizard: Fehler auslösen ----------
+// ---------- Testfehler auslösen ----------
 // Liefert den Fehler, der gerade möglich ist (oder null). Der Knopf neben "Abbrechen" zeigt ihn an.
 const hasNext = tr => { const k = tr.at + tr.dir; return k >= 0 && k < LINES[tr.line].st.length; };
 function errorAction() {
@@ -312,18 +312,18 @@ function errorAction() {
 }
 function wrongBoard(tr) {
   const p = S.person, st = LINES[tr.line].st;
-  log("Wizard", "Fehler: falsche Bahn eingestiegen (" + tr.line + " Richtung " + dirName(tr.line, tr.dir) + ")");
+  log("Test", "Fehler: falsche Bahn eingestiegen (" + tr.line + " Richtung " + dirName(tr.line, tr.dir) + ")");
   p.where = "train"; p.train = tr.id; S.vib = null; S.boardTrain = null; S.transfer = false;
   S.leg = { line: tr.line, dir: tr.dir, to: st[tr.at + tr.dir] };
   S.wrongTrain = true;   // die Uhr merkt es bei der Abfahrt
 }
 function missExit() {
-  log("Wizard", "Fehler: Ausstieg verpasst, Person bleibt sitzen");
+  log("Test", "Fehler: Ausstieg verpasst, Person bleibt sitzen");
   S.missed = true;       // die Uhr merkt es bei der Abfahrt
 }
 function earlyExit() {
   const tr = myTrain(), name = LINES[tr.line].st[tr.at];
-  log("Wizard", "Fehler: zu früh ausgestiegen in " + name);
+  log("Test", "Fehler: zu früh ausgestiegen in " + name);
   alightAt(name);
   const f = firstLeg(name);
   pulse("warning");
@@ -456,7 +456,7 @@ function toggleSpeech() {
 
 // ---------- Spracheingabe (Mikrofon): gedrückt halten, sprechen, loslassen ----------
 // Nutzt die Spracherkennung des Browsers (Chrome, Edge, Safari). Ohne Spracherkennung oder ohne
-// Mikrofon-Erlaubnis springt der Cursor ins Textfeld – dann tippt der Wizard, was die Person sagt.
+// Mikrofon-Erlaubnis springt der Cursor ins Textfeld – dann tippt man ein, was die Person sagt.
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 const LISTEN_MAX_MS = 15000;  // Sicherheitsgrenze: so lange hört die Uhr höchstens zu
 const TAP_MS = 350;           // kürzer gedrückt = nur angetippt, nicht gesprochen
@@ -529,7 +529,7 @@ function startListening() {
 function finishListening() {
   if (rec) { try { rec.stop(); } catch (e) {} }
 }
-// Fallback: Wizard tippt ins Textfeld, die Uhr zeigt solange das Mikrofon
+// Fallback: ins Textfeld tippen, die Uhr zeigt solange das Mikrofon
 function typeInstead(reason) {
   log("System", reason + " – bitte ins Textfeld tippen");
   if (rec) { const r = rec; rec = null; try { r.abort(); } catch (e) {} }

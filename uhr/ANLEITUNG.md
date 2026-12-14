@@ -15,14 +15,14 @@ Du brauchst: die Uhr, einen Mac und ein WLAN, in dem beide sind
 ### Am Mac
 4. Doppelklick auf **`Uhr-installieren.command`** und die Adresse von der Uhr eintippen.
 5. Auf der Uhr erscheint **„Debugging zulassen?“**: mit OK bestätigen (am besten „Immer zulassen“).
-6. Das Skript installiert die App „WoZ Watch“ und startet sie. Fertig.
+6. Das Skript installiert die App „Begleiter“ und startet sie. Fertig.
 
 > Meldet macOS beim Doppelklick „kann nicht geöffnet werden“: Rechtsklick auf die Datei › **Öffnen** › Öffnen.
 
 ## Bei jedem Test (30 Sekunden)
 
 1. Am Mac: Doppelklick auf **`Simulator-starten.command`**. Der Simulator öffnet sich im Browser.
-2. An der Uhr: App **„WoZ Watch“** öffnen. Sie findet den Mac von selbst, auf der Uhr steht dann „Connected ✓“.
+2. An der Uhr: App **„Begleiter“** öffnen. Sie findet den Mac von selbst, auf der Uhr steht dann „Connected ✓“.
 3. Im Simulator steht oben rechts über der Uhr **„Uhr: verbunden“**. Ab jetzt vibriert und spricht die echte Uhr.
 
 Zum Beenden das Terminal-Fenster schließen.
@@ -46,13 +46,13 @@ Beim ersten Start lädt das Skript einmal ein kleines Paket aus dem Internet. Fe
 
 ## Was in diesem Ordner liegt
 
-- `woz-watch.apk`: die Uhr-App (fertig gebaut)
+- `begleiter-uhr.apk`: die Uhr-App (fertig gebaut)
 - `bridge.js`: verbindet Simulator und Uhr, liefert den Simulator aus und ruft im WLAN „hier bin ich“, damit die Uhr den Mac findet
 - `Uhr-installieren.command`, `Simulator-starten.command`: die beiden Doppelklick-Skripte
 
 ## Anzeige auf der Uhr
 
 Die Uhr zeigt dieselben Bildschirme wie die gezeichnete Uhr im Simulator (Einsteigen, Umsteigen, Aussteigen,
-Stationszahl, Texte, Notruf) und lässt das Display an, solange die App „WoZ Watch" offen ist.
+Stationszahl, Texte, Notruf) und lässt das Display an, solange die App „Begleiter“ offen ist.
 Oben steht „keine Verbindung", wenn die Uhr den Mac verloren hat. Quellcode: `app/`.
 Wer die App von einer älteren Version aktualisiert: `Uhr-installieren.command` entfernt die alte App selbst.

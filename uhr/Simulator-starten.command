@@ -1,7 +1,7 @@
 #!/bin/zsh
 # =====================================================================
 #  Startet die Uhr-Bridge und öffnet den Simulator im Browser.
-#  Doppelklick genügt. Danach auf der Uhr die App "WoZ Watch" öffnen.
+#  Doppelklick genügt. Danach auf der Uhr die App "Begleiter" öffnen.
 #  Zum Beenden: dieses Terminal-Fenster schließen.
 # =====================================================================
 cd "${0:A:h}"

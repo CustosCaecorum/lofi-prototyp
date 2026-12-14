@@ -1,6 +1,6 @@
 #!/bin/zsh
 # =====================================================================
-#  Installiert die App "WoZ Watch" auf der Fossil-Uhr (nur einmal nötig).
+#  Installiert die App "Begleiter" auf der Fossil-Uhr (nur einmal nötig).
 #  Doppelklick genügt. Vorher an der Uhr: Entwickleroptionen,
 #  ADB-Debugging und Debugging über WLAN einschalten (siehe ANLEITUNG.md).
 # =====================================================================
@@ -10,7 +10,7 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 pause_and_exit() { echo ""; read "?Enter drücken zum Schließen…"; exit "${1:-0}"; }
 
 echo ""
-echo "=== WoZ Watch: App auf die Uhr installieren ==="
+echo "=== Begleiter-Uhr: App auf die Uhr installieren ==="
 echo ""
 
 # 1) adb (Android-Werkzeug) finden oder einmalig von Google laden
@@ -75,7 +75,7 @@ echo ""
 echo "4/4  Installiere die App…"
 # Frühere Versionen der App sind mit einem anderen Schlüssel signiert: erst entfernen, sonst lehnt die Uhr das Update ab
 "$ADB" -s "$ADDR" uninstall de.woz.watch >/dev/null 2>&1
-if ! "$ADB" -s "$ADDR" install -r woz-watch.apk; then
+if ! "$ADB" -s "$ADDR" install -r begleiter-uhr.apk; then
   echo "     Installation fehlgeschlagen (siehe Meldung oben)."
   pause_and_exit 1
 fi
@@ -91,6 +91,6 @@ MAC_IP="$(ipconfig getifaddr "${IFACE:-en0}" 2>/dev/null || ipconfig getifaddr e
 "$ADB" -s "$ADDR" shell am start -n de.woz.watch/.MainActivity --es server "ws://$MAC_IP:3000/ws" >/dev/null 2>&1
 
 echo ""
-echo "Fertig! Die App \"WoZ Watch\" ist auf der Uhr und gestartet."
+echo "Fertig! Die App \"Begleiter\" ist auf der Uhr und gestartet."
 echo "Jetzt \"Simulator-starten.command\" doppelklicken."
 pause_and_exit 0
