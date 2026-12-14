@@ -60,4 +60,6 @@ Beim ersten Start lädt das Skript einmal ein kleines Paket aus dem Internet. Fe
 Die Uhr zeigt dieselben Bildschirme wie die gezeichnete Uhr im Simulator (Einsteigen, Umsteigen, Aussteigen,
 Stationszahl, Texte, Notruf) und lässt das Display an, solange die App „Begleiter“ offen ist.
 Oben steht „keine Verbindung", wenn die Uhr den Mac verloren hat. Quellcode: `app/`.
-Wer die App von einer älteren Version aktualisiert: `Uhr-installieren.command` entfernt die alte App selbst.
+Ein- und Umsteigen zeigt die Uhr in der Farbe der Linie (U1–U8, U7 und U8 zweifarbig).
+**Neue Version auf die Uhr bringen:** einmal `Uhr-installieren.command` doppelklicken – es entfernt die alte App selbst
+(nötig, weil die neue mit einem anderen Schlüssel signiert ist).
