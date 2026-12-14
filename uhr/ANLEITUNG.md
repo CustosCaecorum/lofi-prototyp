@@ -42,6 +42,7 @@ Beim ersten Start lädt das Skript einmal ein kleines Paket aus dem Internet. Fe
 | Problem | Lösung |
 |---|---|
 | Uhr zeigt lange „Looking for the Mac…“ | Sind Uhr und Mac im selben WLAN? Läuft `Simulator-starten.command`? Falls ja: `Uhr-installieren.command` nochmal starten, das gibt der Uhr die Adresse direkt. |
+| Uhr meldet sich nicht, im Terminal steht „No route to host“ | macOS lässt adb nicht ins WLAN. `Uhr-installieren.command` nimmt dann selbst den Umweg über `uhr-weiterleitung.py`. Auf der Uhr „Debugging zulassen“ → „Immer zulassen“. |
 | `Uhr-installieren.command` findet die Uhr nicht | „Debugging über WLAN“ auf der Uhr nochmal an- und ausschalten, die Adresse kann sich geändert haben. |
 | „Port 3000 ist schon belegt“ | Der Simulator läuft schon in einem anderen Terminal-Fenster: das schließen. |
 | Uhr vibriert, spricht aber nicht | Die Uhr hat keine deutsche Stimme. Dann spricht automatisch der Mac (Lautsprecher an lassen). |

@@ -51,6 +51,17 @@ echo "$ADDR" > .uhr-adresse
 echo ""
 echo "3/4  Verbinde mit der Uhr ($ADDR)…"
 echo "     Erscheint auf der Uhr \"Debugging zulassen?\": mit OK bestätigen (am besten \"Immer zulassen\")."
+# macOS lässt den adb-Dienst manchmal nicht ins WLAN ("No route to host"), obwohl die Uhr erreichbar ist.
+# Dann läuft die Verbindung über eine kleine Weiterleitung auf diesem Mac (uhr-weiterleitung.py).
+if "$ADB" connect "$ADDR" 2>&1 | grep -q "No route to host" && nc -z -G 3 "${ADDR%%:*}" "${ADDR##*:}" 2>/dev/null; then
+  echo "     macOS blockiert adb im WLAN – nehme den Umweg über localhost."
+  pkill -f uhr-weiterleitung.py 2>/dev/null
+  python3 uhr-weiterleitung.py "$ADDR" >/dev/null 2>&1 &
+  RELAY_PID=$!
+  trap 'kill $RELAY_PID 2>/dev/null' EXIT
+  sleep 1
+  WATCH_ADDR="$ADDR"; ADDR="127.0.0.1:15555"
+fi
 "$ADB" connect "$ADDR" >/dev/null 2>&1
 STATE=""
 for i in {1..30}; do
@@ -85,7 +96,7 @@ if [[ -n "$VOICE_APK" ]] && ! "$ADB" -s "$ADDR" shell pm list packages 2>/dev/nu
   echo "     Installiere die Thorsten-Stimme (ca. 90 MB, dauert etwas)…"
   "$ADB" -s "$ADDR" install -r "${VOICE_APK[1]}" || echo "     Stimme nicht installiert – die Uhr spricht mit ihrer eigenen Stimme."
 fi
-WATCH_IP="${ADDR%%:*}"
+WATCH_IP="${${WATCH_ADDR:-$ADDR}%%:*}"
 IFACE="$(route -n get "$WATCH_IP" 2>/dev/null | awk '/interface:/ {print $2}')"
 MAC_IP="$(ipconfig getifaddr "${IFACE:-en0}" 2>/dev/null || ipconfig getifaddr en0)"
 "$ADB" -s "$ADDR" shell am start -n de.woz.watch/.MainActivity --es server "ws://$MAC_IP:3000/ws" >/dev/null 2>&1
