@@ -1667,7 +1667,9 @@ const FACE_LABEL = {
 function faceHtml(c) {
   const img = (file, cls) => `<img class="${cls}" src="${WATCH_ASSET}${file}" alt="">`;
   const line = c.line ? `<span class="t line">${c.line}</span>` : "";
-  const bg = c.line ? LINE_COLOR[c.line] : "#000";
+  // U7/U8: schräg geteilt, unten rechts die zweite Farbe (wie die Linienschilder und die echte Uhr)
+  const bg = !c.line ? "#000" : LINES[c.line] && LINES[c.line].color2
+    ? `linear-gradient(135deg, ${LINES[c.line].color} 50%, ${LINES[c.line].color2} 50%)` : LINE_COLOR[c.line];
   switch (c.face) {
     case "idle":        return `<div class="face">${img("idle.svg", "full")}</div>`;
     case "info":        return `<div class="face">${img("info.svg", "full")}</div>`;
@@ -1675,7 +1677,7 @@ function faceHtml(c) {
     case "aussteigen":  return `<div class="face">${img("aussteigen.svg", "full")}</div>`;
     case "einsteigen":  return `<div class="face" style="background:${bg}">${line}${img("icon-einsteigen.svg", "i-einsteigen")}</div>`;
     case "umsteigenHst":return `<div class="face" style="background:${bg}">${line}${img("icon-umsteigen.svg", "i-umsteigen")}</div>`;
-    case "umsteigenFz": return `<div class="face" style="background:${bg}"><span class="t num-top">${c.num}</span>${line}${img("icon-umsteigen.svg", "i-umsteigen-klein")}</div>`;
+    case "umsteigenFz": return `<div class="face" style="background:${bg}"><div class="fzrow">${img("icon-umsteigen.svg", "i-umsteigen-klein")}<span class="t num-top">${c.num}</span></div>${line}</div>`;
     case "aussteigenFz":return `<div class="face"><span class="t num-bottom">${c.num}</span>${img("icon-aussteigen.svg", "i-aussteigen")}</div>`;
     case "notfall":     return `<div class="face sos"><span class="t sos-text">SOS</span>${img("icon-notfall.svg", "i-notfall")}</div>`;
   }

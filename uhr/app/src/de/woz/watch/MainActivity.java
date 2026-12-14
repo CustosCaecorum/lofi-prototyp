@@ -513,13 +513,15 @@ public class MainActivity extends Activity {
 
         private JSONObject screen;          // zuletzt empfangener Bildschirm (null = noch keiner)
 
-        // Hintergrund in Linienfarbe; bei U7/U8 untere Hälfte in der zweiten Farbe
+        // Hintergrund in Linienfarbe; bei U7/U8 schräg geteilt: unten rechts die zweite Farbe (wie die Linienschilder)
         private static void drawLineColor(Canvas c, int[] lc, int bg, int W, int H) {
             c.drawColor(bg);
             if (lc == null || lc.length < 2) return;
-            Paint p = new Paint();
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
             p.setColor(lc[1]);
-            c.drawRect(0, H / 2f, W, H, p);
+            Path t = new Path();
+            t.moveTo(W, 0); t.lineTo(W, H); t.lineTo(0, H); t.close();
+            c.drawPath(t, p);
         }
         private String status = "";
         private String server = "";
@@ -590,9 +592,14 @@ public class MainActivity extends Activity {
                     break;
                 case "umsteigenFz":
                     drawLineColor(canvas, lc, bg, W, H);
-                    text(canvas, num, 208, 46, 116, k, Paint.Align.LEFT);
+                {   // Pfeil und Zahl zusammen mittig (auch bei zweistelligen Zahlen)
+                    Paint np = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    np.setTypeface(Typeface.DEFAULT_BOLD); np.setTextSize(116 * k);
+                    float numW = np.measureText(num) / k, gap = 18, x0 = 208 - (99 + gap + numW) / 2;
+                    img(canvas, "icon-umsteigen", x0, 68, 99, 88, k);
+                    text(canvas, num, x0 + 99 + gap, 46, 116, k, Paint.Align.LEFT);
+                }
                     text(canvas, line, 208, 177, 160, k, Paint.Align.CENTER);
-                    img(canvas, "icon-umsteigen", 91, 68, 99, 88, k);
                     break;
                 case "aussteigenFz":
                     text(canvas, num, 208, 273, 96, k, Paint.Align.CENTER);
@@ -602,8 +609,9 @@ public class MainActivity extends Activity {
                     Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
                     ring.setStyle(Paint.Style.STROKE); ring.setStrokeWidth(24 * k); ring.setColor(RED);
                     canvas.drawCircle(W / 2f, H / 2f, (208 - 12) * k, ring);
-                    text(canvas, "SOS", 208, 169, 144, k, Paint.Align.CENTER);
-                    img(canvas, "icon-notfall", 83, 24, 203, 160, k);
+                    // wie im Simulator: SOS und Glocke ca. 75 % der Figma-Größe, mittig im Ring (Ring 24 px)
+                    text(canvas, "SOS", 208, 24 + 178, 108, k, Paint.Align.CENTER);
+                    img(canvas, "icon-notfall", 24 + 108, 24 + 50, 152, 120, k);
                     break;
                 }
                 default: break;

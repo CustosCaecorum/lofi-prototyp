@@ -125,8 +125,11 @@ input[aria-invalid="true"] { border-color: var(--danger); border-width: 3px; }
 .face .line { left: 99px; top: 177px; font-size: 160px; }
 .face .i-einsteigen { left: 121px; top: 43px; width: 161px; height: 144px; }
 .face .i-umsteigen { left: 143px; top: 62px; width: 129px; height: 115px; }
-.face .i-umsteigen-klein { left: 91px; top: 68px; width: 99px; height: 88px; }
-.face .num-top { left: 208px; top: 46px; font-size: 116px; }
+/* Umsteigen in der Bahn: Pfeil und Zahl zusammen mittig (auch bei zweistelligen Zahlen) */
+.face .fzrow { position: absolute; left: 0; top: 46px; width: 416px; display: flex; justify-content: center; align-items: flex-start; gap: 18px; }
+.face .fzrow img, .face .fzrow .t { position: static; }
+.face .i-umsteigen-klein { width: 99px; height: 88px; margin-top: 22px; }
+.face .num-top { font-size: 116px; }
 .face .i-aussteigen { left: 112px; top: 37px; width: 191px; height: 236px; }
 .face .num-bottom { left: 0; width: 416px; text-align: center; top: 273px; font-size: 96px; }
 .face.sos { border: 24px solid #C1121C; }
