@@ -12,9 +12,15 @@ Testen ohne Simulator (Uhr per adb verbunden):
 
 Bilder der Anzeige: `screenshots/uebersicht.png`.
 
-`build.sh` und `build_apk.py` bauen die APK neu (nutzt Manifest, Ressourcen und OkHttp der vorherigen APK; braucht
-Java, die Android-Build-Tools 30.0.3 mit `d8.jar`/`apksigner.jar`, `android.jar` und den Eclipse-Compiler `ecj`).
-Pfade und Schlüssel sind auf die Arbeitsumgebung zugeschnitten, in der die APK gebaut wurde.
+## Neu bauen
+
+Am Mac im Terminal: `uhr/app/build.sh` → schreibt `uhr/begleiter-uhr.apk` neu.
+
+- Nimmt die zuletzt eingecheckte APK als Grundlage (Manifest, Ressourcen, OkHttp, Bilder) und tauscht nur den eigenen Code aus.
+- Braucht den Ordner `uhr/app/.werkzeuge/` (nicht im Repo): `jdk/` (Temurin 17), `build-tools/` (Android Build-Tools 34),
+  `platform/android.jar` (Android 34), `libs/` (okhttp 4.12.0, okio-jvm 3.6.0, kotlin-stdlib 1.8.21 von Maven Central).
+- Der Signierschlüssel `.werkzeuge/begleiter.p12` wird beim ersten Bau angelegt. Mit einem neuen Schlüssel muss die
+  alte App vorher von der Uhr runter – das macht `Uhr-installieren.command` automatisch.
 
 ## Bildschirme und Tasten (Stand: drei Tasten)
 

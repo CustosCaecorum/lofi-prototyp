@@ -20,8 +20,5 @@ for i in zin.infolist():
     if n == "resources.arsc":   # App-Name auf der Uhr (gleich lang, damit die Datei gültig bleibt)
         data = data.replace(b"WoZ Watch", b"Begleiter")
     add(n, data, zipfile.ZIP_STORED if n == "resources.arsc" else i.compress_type)
-import glob, os
-for f in sorted(glob.glob(os.path.expanduser("~/mnt/laurin-erste-demo/uhr/app/assets/watch/*.png"))):
-    add("assets/watch/"+os.path.basename(f), open(f,"rb").read(), zipfile.ZIP_STORED)
 zout.close()
 print("ok")

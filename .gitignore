@@ -1,2 +1,5 @@
 .DS_Store
 _to_delete/
+uhr/app/.werkzeuge/
+uhr/.uhr-adresse
+uhr/tools/
