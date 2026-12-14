@@ -3,21 +3,37 @@
 //
 //  Daten: MVG, inoffizielle Schnittstelle von mvg.de – nur für Studienzwecke.
 //  Jede Antwort wird zwischengespeichert, damit die MVG nicht zu oft gefragt wird:
-//  Abfahrten pro Haltestelle höchstens alle 30 s, Haltestellen-Suche 1 Stunde.
+//  Abfahrten pro Haltestelle höchstens alle 30 s, Fahrten 30 s, Haltestellen-Suche 1 Stunde.
+//  Außerdem geht höchstens alle 0,4 s eine Anfrage an die MVG raus (Bremse).
 //
 //  Test im Terminal (Mac, Ordner uhr):  node mvg.js Marienplatz
 // =====================================================================
 const BASE = 'https://www.mvg.de/api/bgw-pt/v3';
 const DEPARTURES_TTL_MS = 30 * 1000;
 const SEARCH_TTL_MS = 60 * 60 * 1000;
+const TRIP_TTL_MS = 30 * 1000;
 const TIMEOUT_MS = 8000;
+const MIN_GAP_MS = 400;    // Bremse: Abstand zwischen zwei Anfragen an die MVG
 
 const cache = new Map();   // URL → { time, data } oder { time, pending }
+
+// Bremse: Anfragen nacheinander, mit Mindestabstand
+let nextSlot = 0;
+async function throttle() {
+  const now = Date.now(), wait = Math.max(0, nextSlot - now);
+  nextSlot = Math.max(now, nextSlot) + MIN_GAP_MS;
+  if (wait) await new Promise((r) => setTimeout(r, wait));
+}
+// Alte Einträge ab und zu wegräumen, damit der Speicher nicht wächst
+setInterval(() => {
+  for (const [url, e] of cache) if (!e.pending && Date.now() - e.time > SEARCH_TTL_MS) cache.delete(url);
+}, 10 * 60 * 1000).unref();
 
 async function getJson(url, ttl) {
   const hit = cache.get(url);
   if (hit && Date.now() - hit.time < ttl) return hit.pending || hit.data;
   const pending = (async () => {
+    await throttle();
     const res = await fetch(url, {
       headers: { 'User-Agent': 'OEPNV-Begleiter-Studienprojekt', Accept: 'application/json' },
       signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -67,7 +83,33 @@ async function departures(globalId, limit = 20) {
   }));
 }
 
-module.exports = { findStations, departures };
+// Fahrt mit der U-Bahn von A nach B → Teilstrecken mit allen Haltestellen und Zeiten.
+// Zeit auf die Minute gerundet, damit gleiche Anfragen aus dem Zwischenspeicher kommen.
+async function trip(fromId, toId, when = Date.now()) {
+  const at = new Date(Math.floor(when / 60000) * 60000).toISOString();
+  const url = `${BASE}/routes?originStationGlobalId=${encodeURIComponent(fromId)}&destinationStationGlobalId=${encodeURIComponent(toId)}`
+    + `&routingDateTime=${encodeURIComponent(at)}&routingDateTimeIsArrival=false&transportTypes=UBAHN`;
+  const list = await getJson(url, TRIP_TTL_MS);
+  const stop = (s) => ({
+    name: s.name, globalId: s.stationGlobalId, platform: s.platform ?? null, lat: s.latitude, lon: s.longitude,
+    planned: s.plannedDeparture ? Date.parse(s.plannedDeparture) : null,
+    delay: s.departureDelayInMinutes ?? s.arrivalDelayInMinutes ?? null,
+  });
+  return list.map((r) => ({
+    parts: r.parts.filter((p) => p.line && p.line.transportType === 'UBAHN').map((p) => ({
+      line: p.line.label,
+      destination: p.line.destination,
+      realtime: !!p.realTime,
+      cancelled: !!p.isCancelled,
+      stops: [stop(p.from), ...(p.intermediateStops || []).map(stop), stop(p.to)],
+    })),
+  })).filter((r) => r.parts.length);
+}
+
+// Nur echte MVG-Haltestellen-IDs durchlassen (z. B. de:09162:2)
+const isStationId = (id) => typeof id === 'string' && /^de:\d{5}:\d{1,7}$/.test(id);
+
+module.exports = { findStations, departures, trip, isStationId };
 
 // ---------------------------------------------------------------------
 // Test im Terminal: node mvg.js Marienplatz

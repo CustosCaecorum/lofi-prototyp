@@ -4,6 +4,7 @@
 //  - liefert den Simulator aus:        http://localhost:3000
 //  - WebSocket /ws?role=wizard  ← der Simulator im Browser
 //  - WebSocket /ws?role=watch   ← die Wear-OS-App auf der Uhr
+//  - /api/…                     ← MVG-Live-Daten für den Simulator (über mvg.js, mit Cache)
 //  - ruft alle 2 s per UDP ins WLAN "ich bin hier" (Port 47800),
 //    damit die Uhr den Mac von selbst findet
 //
@@ -16,6 +17,7 @@ const os = require('os');
 const path = require('path');
 const dgram = require('dgram');
 const { WebSocketServer } = require('ws');
+const mvg = require('./mvg');
 
 const PORT = Number(process.env.PORT) || 3000;
 const DISCOVERY_PORT = 47800;
@@ -57,8 +59,53 @@ function serveWatch(name, res) {
   return true;
 }
 
+// ---------------------------------------------------------------------
+// MVG-Live-Daten: Der Browser fragt nur die Bridge, die Bridge fragt die MVG (mit Cache).
+//   /api/status                       → MVG erreichbar?
+//   /api/stations?q=Marienplatz       → U-Bahn-Haltestellen suchen
+//   /api/departures?station=de:09162:2 → U-Bahn-Abfahrten einer Haltestelle
+//   /api/trip?from=de:…&to=de:…        → Fahrt mit allen Haltestellen und Zeiten
+// ---------------------------------------------------------------------
+const SOURCE = 'Daten: MVG, inoffizielle Schnittstelle, nur für Studienzwecke';
+function sendApi(res, status, body) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
+    .end(JSON.stringify({ source: SOURCE, time: Date.now(), ...body }));
+}
+async function handleApi(url, res) {
+  const q = url.searchParams;
+  try {
+    switch (url.pathname) {
+      case '/api/status': {
+        await mvg.departures('de:09162:2', 3);
+        return sendApi(res, 200, { ok: true });
+      }
+      case '/api/stations': {
+        const text = (q.get('q') || '').trim();
+        if (text.length < 2 || text.length > 60) return sendApi(res, 400, { error: 'Suchtext mit 2 bis 60 Zeichen angeben' });
+        const list = (await mvg.findStations(text)).filter((s) => s.transportTypes.includes('UBAHN'));
+        return sendApi(res, 200, { stations: list });
+      }
+      case '/api/departures': {
+        const id = q.get('station');
+        if (!mvg.isStationId(id)) return sendApi(res, 400, { error: 'station=de:09162:… angeben' });
+        return sendApi(res, 200, { station: id, departures: await mvg.departures(id) });
+      }
+      case '/api/trip': {
+        const from = q.get('from'), to = q.get('to');
+        if (!mvg.isStationId(from) || !mvg.isStationId(to)) return sendApi(res, 400, { error: 'from=de:… und to=de:… angeben' });
+        return sendApi(res, 200, { routes: await mvg.trip(from, to) });
+      }
+    }
+    return sendApi(res, 404, { error: 'Unbekannter Pfad' });
+  } catch (err) {
+    console.log(`${time()}  🚇 MVG nicht erreichbar (${url.pathname}): ${err.message}`);
+    return sendApi(res, 502, { error: 'MVG nicht erreichbar: ' + err.message });
+  }
+}
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  if (url.pathname.startsWith('/api/')) { handleApi(url, res); return; }
   if (url.pathname.startsWith('/assets/tts/') && serveTts(decodeURIComponent(url.pathname.slice(12)), res)) return;
   if (url.pathname.startsWith('/assets/watch/') && serveWatch(url.pathname.slice(14), res)) return;
   const entry = FILES[url.pathname];
@@ -200,7 +247,6 @@ server.listen(PORT, '0.0.0.0', () => {
 // ---------------------------------------------------------------------
 // Live-Daten der MVG (uhr/mvg.js): beim Start einmal prüfen, ob sie erreichbar sind
 // ---------------------------------------------------------------------
-const mvg = require('./mvg');
 async function checkMvg() {
   try {
     const deps = (await mvg.departures('de:09162:2', 3)).filter((d) => !d.cancelled);
