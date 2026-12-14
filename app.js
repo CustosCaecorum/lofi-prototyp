@@ -1429,6 +1429,8 @@ function connectBridge() {
       const before = bridge.watches;
       bridge.watches = m.count || 0;
       if (bridge.watches > before) { bridge.noTts = false; resendLoop(); }   // Uhr kam neu dazu: laufende Schleife nachreichen
+      // Uhr meldet ihre Stimme als bereit (lädt nach dem Start ein paar Sekunden): ab jetzt wieder die Uhr sprechen lassen
+      if ((m.watches || []).some(w => w.tts === "ok") && bridge.noTts) { bridge.noTts = false; log("System", "Uhr-Stimme bereit, die Uhr spricht wieder"); }
       renderBridge();
     } else if (m.event === "watch-status" && m.status === "button") {
       // Tasten der echten Uhr, wie im Simulator: obere Taste = Info, untere Taste halten und sprechen = Spracheingabe,

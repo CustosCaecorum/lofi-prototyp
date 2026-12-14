@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.media.AudioManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -120,6 +121,7 @@ public class MainActivity extends Activity {
                 .build();
         serverUrl = prefs.getString("serverUrl", "");
         view.setServer(serverUrl);
+        ensureVolume();
         initTts();
         requestWifi();
         startDiscovery();
@@ -389,6 +391,16 @@ public class MainActivity extends Activity {
             o.put("status", status);
             if (socket != null && connected) socket.send(o.toString());
         } catch (Exception ignored) { }
+    }
+
+    /** Die Uhr spricht über die Medien-Lautstärke. Ist sie stumm oder sehr leise, hört man nichts: dann auf ca. 80 % stellen. */
+    private void ensureVolume() {
+        try {
+            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+            if (am.isStreamMute(AudioManager.STREAM_MUSIC)) am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0);
+            if (am.getStreamVolume(AudioManager.STREAM_MUSIC) < max / 2) am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(max * 0.8f), 0);
+        } catch (Exception e) { Log.d("WoZ", "Lautstärke nicht gesetzt: " + e); }
     }
 
     private void sendHello() {
