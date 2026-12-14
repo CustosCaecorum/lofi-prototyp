@@ -194,4 +194,19 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`Mac im WLAN: ${ips.join(', ') || '(kein WLAN gefunden)'}`);
   console.log('\nJetzt die App "WoZ Watch" auf der Uhr öffnen – sie findet den Mac von selbst.');
   console.log('Zum Beenden dieses Fenster schließen (oder Ctrl+C).\n');
+  checkMvg();
 });
+
+// ---------------------------------------------------------------------
+// Live-Daten der MVG (uhr/mvg.js): beim Start einmal prüfen, ob sie erreichbar sind
+// ---------------------------------------------------------------------
+const mvg = require('./mvg');
+async function checkMvg() {
+  try {
+    const deps = (await mvg.departures('de:09162:2', 3)).filter((d) => !d.cancelled);
+    const list = deps.map((d) => `${d.line} ${d.destination} ${new Date(d.time).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`);
+    console.log(`${time()}  🚇 MVG-Live-Daten erreichbar. Marienplatz: ${list.join(' · ')}`);
+  } catch (err) {
+    console.log(`${time()}  🚇 MVG-Live-Daten nicht erreichbar (${err.message}) – Simulator läuft mit festen Daten.`);
+  }
+}
