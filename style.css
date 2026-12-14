@@ -205,6 +205,15 @@ summary h2 { display: inline; margin-left: .25rem; }
 .lb.dual { background: linear-gradient(135deg, var(--lc) 55%, var(--lc2) 55%); }
 #lineBadges { display: inline-flex; flex-wrap: wrap; gap: .25rem; vertical-align: middle; }
 .mapbox { display: flex; justify-content: center; }
+.trips { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.trips[hidden] { display: none; }
+.trips .help { margin: 0; }
+.trips label { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.trips select { font-variant-numeric: tabular-nums; max-width: 100%; }
+label[hidden] { display: none !important; }
+.source { font-size: 1rem; color: var(--muted); margin: 0; }
+.source .est-note { display: none; }
+.live-on .source .est-note { display: inline; }
 svg.map { width: 100%; max-height: 60rem; font-family: var(--font); }
 .route { fill: none; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; }
 .route { stroke: var(--lc); }
@@ -226,6 +235,7 @@ svg.map { width: 100%; max-height: 60rem; font-family: var(--font); }
 .endlb text { font-size: 26px; font-weight: 700; } .train text { font-size: 14px; font-weight: 700; }
 .endlb text { fill: var(--lc-on); } .train text { fill: var(--lc-train); }
 .train circle.body { stroke: var(--surface); stroke-width: 2; }
+.train.est circle.body { fill: var(--lc); stroke: var(--fg); stroke-width: 2.5; stroke-dasharray: 4 3; }   /* Live: Position geschätzt */
 .train.mine circle.body { stroke: var(--accent); stroke-width: 5; r: 13px; }
 .train.mine text { font-size: 15px; }
 .person .bg { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }

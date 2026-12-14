@@ -107,9 +107,15 @@ for (const l of LINE_IDS) LINES[l].st.forEach((n, k, st) => {
   if (k < st.length - 1) set.add(st[k + 1]);
 });
 const isHub = name => NEIGHBORS[name].size > 2;
-const dirName = (line, d) => (d > 0 ? LINES[line].ends[1] : LINES[line].ends[0]);
+// Richtung = Endhaltestelle der Linie; im Live-Modus das echte Fahrtziel der gewählten Fahrt (z. B. Fröttmaning)
+function dirName(line, d) {
+  const g = L.on && L.plan && L.plan.legs.find(g => g.line === line && g.dir === d);
+  return g && g.dest ? g.dest : (d > 0 ? LINES[line].ends[1] : LINES[line].ends[0]);
+}
 const short = (line, d) => dirName(line, d).split(" ")[0];
 function gleis(line, d, station) {
+  const g = L.on && L.plan && L.plan.legs.find(g => g.line === line && g.from === station && g.dir === d);
+  if (g && g.platform != null) return "Gleis " + g.platform;   // echtes Gleis der MVG
   // U2 hält an Scheidplatz und Sendlinger Tor an Gleis 3/4 (übrige Haltestellen: Gleis 1/2)
   const base = line === "U2" && ["Scheidplatz", "Sendlinger Tor"].includes(station) ? 2 : 0;
   return "Gleis " + (base + (d > 0 ? 2 : 1));
@@ -121,6 +127,11 @@ function leg(line, from, to) {
 // Route mit möglichst wenig Umstiegen (höchstens zwei), dann möglichst wenig Haltestellen
 function route(from, to) {
   if (from === to) return [];
+  // Live: die gewählte echte Fahrt gilt, solange die Person auf ihr unterwegs ist
+  if (L.on && L.plan && to === L.planDest) {
+    const k = L.plan.legs.findIndex(g => g.from === from);
+    if (k >= 0) return L.plan.legs.slice(k);
+  }
   let best = null, cost = Infinity;
   for (const l of linesAt(from)) {
     if (idx(l, to) >= 0) {
@@ -171,6 +182,8 @@ const S = {
   wrongTrain: false,      // Testfehler: Person sitzt in der falschen Bahn (Warnung bei Abfahrt)
   missed: false           // Testfehler: Person bleibt sitzen, obwohl sie aussteigen sollte
 };
+// Live-Modus: echte Daten der MVG (siehe Abschnitt „Live-Daten“ weiter unten)
+const L = { on: false, plan: null, planDest: null, options: [], deps: {}, positions: [], posTime: 0 };
 function resetSpawns() {
   S.nextSpawn = {};
   LINE_IDS.forEach((l, k) => { S.nextSpawn[l] = { 1: k * 5, "-1": HEADWAY / 2 + k * 5 }; });
@@ -181,6 +194,7 @@ const $ = id => document.getElementById(id);
 
 // ---------- Hilfen ----------
 function clock() {
+  if (L.on) return hhmm(Date.now());
   const m = 8 * 60 + 30 + Math.floor(S.t / SIM_MIN);
   return String(Math.floor(m / 60) % 24).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
 }
@@ -263,7 +277,7 @@ function arrive(tr, i) {
   const p = S.person, name = LINES[tr.line].st[i];
   if (p.where === "station" && p.station === name) {
     const f = firstLeg(name);
-    if (f && f.line === tr.line && f.dir === tr.dir && S.transfer && speaking()) {
+    if (f && f.line === tr.line && f.dir === tr.dir && S.transfer && speaking() && !L.on) {
       // Umstiegsansage läuft noch: Person ist noch auf dem Weg zum Bahnsteig, diese Bahn ist verpasst.
       // Keine Einsteige-Ansage – erst die nächste Bahn wird angesagt.
       tr.wait = DWELL_NEAR;
@@ -417,12 +431,14 @@ function eta(line, station, dir) {
   return Math.min(best, (S.nextSpawn[line][dir] - S.t) + DWELL + Math.abs(s - start) * (SEG + DWELL));
 }
 function minText(line, station, d) {
+  if (L.on) return liveMinText(line, station, d, true);
   const e = eta(line, station, d);
   if (e < 0.5) return "fährt gerade ein.";
   const m = Math.max(1, Math.round(e / SIM_MIN));
   return "in " + m + (m === 1 ? " Minute." : " Minuten.");
 }
 function minShort(line, station, d) {
+  if (L.on) return liveMinText(line, station, d, false);
   const e = eta(line, station, d);
   return e < 0.5 ? "jetzt" : Math.max(1, Math.round(e / SIM_MIN)) + " Min";
 }
@@ -440,7 +456,7 @@ function pressInfo() {
       const b = trainById(S.boardTrain);
       return say("Deine " + b.line + " Richtung " + dirName(b.line, b.dir) + ". Jetzt einsteigen.");
     }
-    if (S.run === "stopped") return say(s + ". Keine Bahn unterwegs.", s, "Keine Bahn unterwegs");
+    if (S.run === "stopped" && !L.on) return say(s + ". Keine Bahn unterwegs.", s, "Keine Bahn unterwegs");
     const r = S.dest != null && S.dest !== s ? route(s, S.dest) : null;
     if (r) {
       const f = r[0], g = gleis(f.line, f.dir, s);
@@ -665,6 +681,12 @@ function setDestination(q) {
   if (p.where === "station") {
     if (p.station === name) return say("Du bist schon an " + name + ".", "Schon da", name);
     S.dest = name; S.vib = null; S.boardTrain = null;
+    if (L.on) {   // Live: echte Verbindung suchen, die Uhr sagt sie an, sobald sie da ist
+      pulse("tick");
+      say("Ziel gespeichert: " + name + ".", name, "Ziel gespeichert");
+      loadTrips();
+      return;
+    }
     const r = route(p.station, name), f = r[0];
     const dir = " " + f.line + " Richtung " + dirName(f.line, f.dir) + ", " + gleis(f.line, f.dir, p.station) + ".";
     const how = r.length > 1 ? " Umstieg in " + f.to + "." : "";
@@ -721,6 +743,7 @@ function stop() {
   V.shot = null;
   $("dest").value = ""; $("dest").blur(); clearDestError();
   $("output").textContent = "Noch keine Ansage.";
+  L.plan = null; L.options = []; L.planDest = null; renderTrips();
   log("System", "Abgebrochen: alles zurückgesetzt. Haltestelle kann gewechselt werden.");
   updateVibration(performance.now());
 }
@@ -961,6 +984,226 @@ function placeFlag(flag, name) {
   else { tx = x - flag.w / 2; ty = lab && lab.side === "a" ? y + r + 18 : y - r - 18; }
   flag.setAttribute("visibility", "visible");
   flag.setAttribute("transform", `translate(${tx},${ty})`);
+}
+
+// ---------- Live-Daten (MVG über die Bridge) ----------
+// Der Browser fragt nur die Bridge (uhr/bridge.js), die Bridge fragt die MVG und speichert zwischen.
+// Im Live-Modus gibt es keine simulierten Züge: Wer den Simulator bedient, löst jeden Schritt selbst aus
+// (Bahn fährt ein, Abfahrt, Ankunft …). Die Uhr bekommt dabei die echten Daten der gewählten Fahrt.
+// Antwortet die Bridge oder die MVG nicht, bleibt bzw. geht der Simulator in den Demo-Modus.
+const API = location.protocol.startsWith("http") ? "" : "http://localhost:3000";
+const STATION_ID = Object.fromEntries(Object.entries(NETZ.stations).map(([n, s]) => [n, s.id]));
+const STATION_BY_ID = Object.fromEntries(Object.entries(NETZ.stations).map(([n, s]) => [s.id, n]));
+const LIVE_POLL_MS = 20000;
+const hhmm = t => new Date(t).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+async function api(path, ms = 12000) {
+  const res = await fetch(API + path, { signal: AbortSignal.timeout(ms) });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(j.error || "Bridge antwortet mit " + res.status);
+  return j;
+}
+function setLiveStatus(text) { if ($("liveStatus").textContent !== text) $("liveStatus").textContent = text; }
+
+$("dataMode").addEventListener("change", e => { userAction(); e.target.value === "live" ? goLive() : goDemo(); });
+async function goLive() {
+  setLiveStatus(" Verbinde mit der MVG …");
+  try { await api("/api/status"); }
+  catch (err) {
+    $("dataMode").value = "demo";
+    setLiveStatus(" Live nicht verfügbar (" + err.message + "). Demo läuft weiter.");
+    log("System", "Live-Daten nicht erreichbar – weiter mit Demo-Daten");
+    return;
+  }
+  stop();
+  L.on = true;
+  log("System", "Live: echte Abfahrten der MVG. Schritte mit „Nächster Schritt“ auslösen.");
+  setLiveStatus(" Live: Abfahrten der MVG.");
+  pollLive();
+}
+function goDemo() {
+  L.on = false;
+  stop();
+  L.positions = []; renderLiveTrains();
+  setLiveStatus("");
+  log("System", "Demo: feste Daten, simulierte Züge.");
+}
+
+// Abfahrten der aktuellen Haltestelle und geschätzte Zugpositionen regelmäßig holen
+let livePollTimer = null;
+async function pollLive() {
+  clearTimeout(livePollTimer);
+  if (!L.on) return;
+  const here = S.person.where === "station" ? S.person.station : null;
+  const want = [...new Set([here, ...(L.plan ? L.plan.legs.map(g => g.from) : [])].filter(Boolean))];
+  let ok = true;
+  for (const name of want) {
+    try { L.deps[name] = (await api("/api/departures?station=" + STATION_ID[name])).departures.map(d => ({ ...d, dir: depDir(d, name) })); }
+    catch (err) { ok = false; }
+  }
+  try { const j = await api("/api/positions", 45000); L.positions = j.trains; L.posTime = j.at; }
+  catch (err) { ok = false; }
+  if (!L.on) return;
+  setLiveStatus(ok ? " Live: Abfahrten der MVG, Stand " + hhmm(Date.now()) + "."
+    : " MVG gerade nicht erreichbar – letzte Daten von " + (L.posTime ? hhmm(L.posTime) : "–") + ".");
+  livePollTimer = setTimeout(pollLive, LIVE_POLL_MS);
+}
+// Richtung einer Abfahrt aus ihrem Ziel bestimmen (+1 = Richtung Ende der Liste in netz.js)
+function depDir(d, station) {
+  if (!LINES[d.line]) return 0;
+  const st = LINES[d.line].st, here = st.indexOf(station), n = norm(d.destination);
+  const k = st.findIndex(x => norm(x) === n || norm(x).startsWith(n) || n.startsWith(norm(x)));
+  return k < 0 || here < 0 ? 0 : Math.sign(k - here);
+}
+// Nächste echte Abfahrt (Zeitpunkt in ms) – zuerst aus den Live-Abfahrten, sonst aus der gewählten Fahrt
+function liveNext(line, station, dir) {
+  const now = Date.now();
+  const d = (L.deps[station] || []).find(x => x.line === line && x.dir === dir && !x.cancelled && x.time >= now - 30000);
+  if (d) return d.time;
+  const g = L.plan && L.plan.legs.find(g => g.line === line && g.from === station && g.dir === dir);
+  return g && g.dep >= now - 60000 ? g.dep : null;
+}
+function liveMinText(line, station, d, long) {
+  const t = liveNext(line, station, d);
+  if (t == null) return long ? "Abfahrtszeit unbekannt." : "?";
+  const m = Math.round((t - Date.now()) / 60000);
+  if (!long) return m <= 0 ? "jetzt" : m + " Min";
+  return m <= 0 ? "fährt jetzt, " + hhmm(t) + "." : "um " + hhmm(t) + ", in " + m + (m === 1 ? " Minute." : " Minuten.");
+}
+
+// Echte Verbindungen von der Haltestelle der Person zum Ziel laden
+async function loadTrips() {
+  const from = S.person.station, to = S.dest;
+  L.options = []; L.plan = null; L.planDest = to;
+  renderTrips("Suche echte Verbindungen …");
+  let routes;
+  try { routes = (await api(`/api/trip?from=${STATION_ID[from]}&to=${STATION_ID[to]}`)).routes; }
+  catch (err) {
+    if (S.dest === to) renderTrips("Keine Live-Verbindung (" + err.message + "). Es gilt die Route aus dem Netzplan.");
+    return;
+  }
+  if (S.dest !== to || S.person.station !== from || !L.on) return;   // inzwischen geändert
+  const now = Date.now();
+  L.options = routes.map(toPlan).filter(p => p && p.legs[0].dep >= now - 60000).slice(0, 4);
+  if (!L.options.length) return renderTrips("Keine passende U-Bahn-Verbindung gefunden. Es gilt die Route aus dem Netzplan.");
+  choosePlan(0);
+  pollLive();
+}
+// Fahrt der MVG in Teilstrecken des Simulators umrechnen (nur wenn alles zum Netzplan passt)
+function toPlan(r) {
+  const legs = [];
+  for (const p of r.parts) {
+    const names = p.stops.map(s => STATION_BY_ID[s.globalId]);
+    if (!LINES[p.line] || p.cancelled || names.some(n => !n)) return null;
+    const a = idx(p.line, names[0]), b = idx(p.line, names[names.length - 1]);
+    if (a < 0 || b < 0 || a === b) return null;
+    if (legs.length && legs[legs.length - 1].to !== names[0]) return null;
+    legs.push({ line: p.line, from: names[0], to: names[names.length - 1], dir: b > a ? 1 : -1, stops: Math.abs(b - a),
+      dest: p.destination, dep: p.stops[0].planned, arr: p.stops[p.stops.length - 1].planned, platform: p.stops[0].platform, realtime: p.realtime });
+  }
+  return legs.length ? { legs } : null;
+}
+function choosePlan(i) {
+  L.plan = L.options[i];
+  renderTrips();
+  const f = L.plan.legs[0], s = S.person.station;
+  const xfer = L.plan.legs.length > 1 ? " Umstieg in " + L.plan.legs.slice(0, -1).map(g => g.to).join(" und ") + "." : "";
+  log("System", "Echte Fahrt gewählt: " + L.plan.legs.map(g => `${hhmm(g.dep)} ${g.line} ${g.from} → ${g.to}`).join(", "));
+  say(f.line + " Richtung " + dirName(f.line, f.dir) + ", " + gleis(f.line, f.dir, s) + ", Abfahrt " + liveMinText(f.line, s, f.dir, true) + xfer,
+    s, f.line + " " + short(f.line, f.dir) + ": " + hhmm(f.dep));
+}
+// Auswahl nur zeigen, solange die Person noch an der Starthaltestelle der Verbindungen steht
+const tripsWanted = () => L.on && S.dest != null && L.planDest === S.dest && S.person.where === "station"
+  && L.options.length > 0 && L.options[0].legs[0].from === S.person.station;
+function renderTrips(message) {
+  const box = $("liveTrips");
+  const show = message ? L.on && S.dest != null : tripsWanted();
+  box.hidden = !show;
+  if (!show) { box.replaceChildren(); return; }
+  if (message) { box.innerHTML = `<p class="help">${esc(message)}</p>`; return; }
+  box.innerHTML = `<label>Echte Fahrt (MVG) <select id="tripSel">` + L.options.map((p, i) => {
+    const f = p.legs[0], x = p.legs.length - 1;
+    const text = `${hhmm(f.dep)} ${f.line} → ${f.dest}, Gleis ${f.platform}` + (x ? ` · ${x} Umstieg${x > 1 ? "e" : ""} (${p.legs.slice(0, -1).map(g => g.to).join(", ")})` : "") + ` · an ${hhmm(p.legs[x].arr)}`;
+    return `<option value="${i}"${p === L.plan ? " selected" : ""}>${esc(text)}</option>`;
+  }).join("") + `</select></label>`;
+}
+$("liveTrips").addEventListener("change", e => {
+  if (e.target.id !== "tripSel" || S.person.where !== "station") return;
+  userAction(); choosePlan(+e.target.value);
+});
+
+// Nächster Schritt im Live-Modus: wer den Simulator bedient, entscheidet, wann etwas passiert
+function liveStep() {
+  if (!L.on || S.sos || S.dest == null) return null;
+  const p = S.person, tr = myTrain();
+  if (p.where === "station") {
+    if (p.station === S.dest) return null;
+    const f = firstLeg(p.station);
+    if (!f) return null;
+    const here = S.trains.find(t => t.state === "dwell" && LINES[t.line].st[t.at] === p.station && t.line === f.line && t.dir === f.dir);
+    if (here && S.vib === "board") return { label: "Abfahrt – Person steigt ein", run: () => { departManual(here); } };
+    return { label: "Bahn fährt ein: " + f.line + " " + short(f.line, f.dir), run: () => {
+      S.run = "running";
+      S.trains.filter(t => t.id !== (myTrain() || {}).id).forEach(removeTrain);
+      spawnAt(f.line, f.dir, idx(f.line, p.station));
+    } };
+  }
+  if (tr) {
+    const st = LINES[tr.line].st;
+    if (tr.state === "move") return { label: "Ankunft: " + st[tr.next], run: () => { tr.pos = tr.next; arrive(tr, tr.next); } };
+    const out = S.leg && st[tr.at] === S.leg.to;
+    return { label: out ? "Abfahrt – Person steigt aus" : "Abfahrt: nächster Halt " + (st[tr.at + tr.dir] || "–"), run: () => departManual(tr) };
+  }
+  return null;
+}
+function spawnAt(line, dir, i) {
+  const tr = { id: S.nextId++, line, dir, pos: i, state: "dwell", at: i, wait: DWELL, next: i + dir };
+  S.trains.push(tr);
+  addTrainShape(tr);
+  arrive(tr, i);
+}
+function departManual(tr) {
+  S.run = "running";
+  depart(tr);
+  if (tr.state === "move") tr.pos = tr.at + tr.dir * 0.5;   // auf dem Plan zwischen den Haltestellen zeigen
+  if (S.person.train !== tr.id) removeTrain(tr);           // ausgestiegen: Bahn verschwindet vom Plan
+}
+$("stepBtn").addEventListener("click", () => { const a = liveStep(); if (a) { userAction(); a.run(); } });
+
+// Geschätzte Positionen der echten Züge (aus Abfahrtszeiten, siehe uhr/positionen.js)
+const liveLayer = el("g", { class: "live" }, map);
+map.insertBefore(liveLayer, trainLayer);
+function renderLiveTrains() {
+  const list = L.on ? L.positions : [];
+  while (liveLayer.children.length > list.length) liveLayer.lastChild.remove();
+  // seit dem letzten Abruf weitergefahren (mit den Fahrzeiten aus netz.js)
+  const gone = (Date.now() - L.posTime) / 60000;
+  list.forEach((t, k) => {
+    let g = liveLayer.children[k];
+    if (!g || g.dataset.line !== t.line) {
+      const ng = el("g", { class: "train est " + t.line, style: lineVar(t.line) });
+      el("circle", { class: "body", r: 9 }, ng);
+      el("text", { y: 5, "text-anchor": "middle" }, ng).textContent = t.line.slice(1);
+      el("title", {}, ng).textContent = `${t.line} → ${t.dest} (Position geschätzt)`;
+      ng.dataset.line = t.line;
+      g ? liveLayer.replaceChild(ng, g) : liveLayer.appendChild(ng);
+      g = ng;
+    }
+    const pos = advance(t.line, t.pos, t.dir, gone);
+    const [x, y] = lineXY(t.line, pos, t.dir);
+    g.setAttribute("transform", `translate(${x},${y})`);
+  });
+}
+function advance(line, pos, dir, minutes) {
+  const min = LINES[line].min, n = LINES[line].st.length;
+  let p = pos, left = minutes;
+  while (left > 0) {
+    const a = dir > 0 ? Math.floor(p) : Math.ceil(p), b = a + dir;
+    if (b < 0 || b >= n) break;
+    const seg = min[Math.min(a, b)] || 1.5, frac = Math.abs(p - a), need = seg * (1 - frac);
+    if (left >= need) { p = b; left -= need; } else { p += dir * (left / seg); left = 0; }
+    if (Math.abs(p - Math.round(p)) < 1e-6) p = Math.round(p);
+  }
+  return p;
 }
 
 // ---------- Vibration ----------
@@ -1318,7 +1561,7 @@ function renderScreen() {
     lastScreen = key;
   }
 }
-const esc = t => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const esc = t => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 function renderLog() {
   $("log").innerHTML = S.log.map(l => `<li><span class="time">${l.time}</span><span class="type t-${l.type}">${l.type}</span><span>${esc(l.text)}</span></li>`).join("");
 }
@@ -1369,6 +1612,16 @@ function renderControls() {
   else if (S.transfer) hint = "Person steigt an " + p.station + " um. Die Uhr vibriert, wenn die Anschlussbahn einfährt.";
   else hint = "Person wartet an " + p.station + ". Die Uhr vibriert, wenn die richtige Bahn einfährt.";
   if ($("maphint").textContent !== hint) $("maphint").textContent = hint;
+  // Live: statt Start/Tempo der Knopf „Nächster Schritt“
+  $("play").hidden = L.on; $("speedLabel").hidden = L.on;
+  document.body.classList.toggle("live-on", L.on);
+  if (!$("liveTrips").hidden !== tripsWanted() && !(!$("liveTrips").hidden && !L.options.length)) renderTrips();
+  const step = L.on ? liveStep() : null, sb = $("stepBtn");
+  sb.hidden = !L.on;
+  sb.setAttribute("aria-disabled", String(!step));
+  set("stepLabel", step ? step.label : (S.dest == null ? "Erst Ziel eingeben" : S.person.station === S.dest ? "Ziel erreicht" : "Nächster Schritt"));
+  if (L.on && r === "stopped") hint = "Live: Person steht an " + S.home + ". Ziel sagen oder tippen, dann Fahrt wählen und Schritt für Schritt auslösen.";
+  if (hint !== $("maphint").textContent) $("maphint").textContent = hint;
   const ea = errorAction(), eb = $("errBtn");
   eb.setAttribute("aria-disabled", String(!ea));   // bleibt sichtbar, damit der Tastaturfokus nicht verloren geht
   set("errBtn", ea ? ea.label : "Testfehler: gerade keiner");
@@ -1379,8 +1632,8 @@ let last = performance.now();
 function loop(now) {
   const dt = Math.min(0.1, (now - last) / 1000) * S.speed;
   last = now;
-  if (S.run === "running") { S.t += dt; stepTrains(dt); }
-  renderScreen(); renderMap(); renderControls(); updateVibration(now);
+  if (S.run === "running" && !L.on) { S.t += dt; stepTrains(dt); }   // Live: keine simulierten Züge
+  renderScreen(); renderMap(); renderLiveTrains(); renderControls(); updateVibration(now);
   requestAnimationFrame(loop);
 }
 // ---------- Anzeige: Farben und Schriftgröße ----------

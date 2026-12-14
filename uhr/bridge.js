@@ -18,6 +18,7 @@ const path = require('path');
 const dgram = require('dgram');
 const { WebSocketServer } = require('ws');
 const mvg = require('./mvg');
+const positionen = require('./positionen');
 
 const PORT = Number(process.env.PORT) || 3000;
 const DISCOVERY_PORT = 47800;
@@ -66,6 +67,7 @@ function serveWatch(name, res) {
 //   /api/stations?q=Marienplatz       → U-Bahn-Haltestellen suchen
 //   /api/departures?station=de:09162:2 → U-Bahn-Abfahrten einer Haltestelle
 //   /api/trip?from=de:…&to=de:…        → Fahrt mit allen Haltestellen und Zeiten
+//   /api/positions                    → geschätzte Positionen aller U-Bahnen (aus Abfahrtszeiten)
 // ---------------------------------------------------------------------
 const SOURCE = 'Daten: MVG, inoffizielle Schnittstelle, nur für Studienzwecke';
 function sendApi(res, status, body) {
@@ -95,6 +97,10 @@ async function handleApi(url, res) {
         const from = q.get('from'), to = q.get('to');
         if (!mvg.isStationId(from) || !mvg.isStationId(to)) return sendApi(res, 400, { error: 'from=de:… und to=de:… angeben' });
         return sendApi(res, 200, { routes: await mvg.trip(from, to) });
+      }
+      case '/api/positions': {
+        const r = await positionen.positions();
+        return sendApi(res, 200, { estimated: true, at: r.time, trains: r.trains });
       }
     }
     return sendApi(res, 404, { error: 'Unbekannter Pfad' });

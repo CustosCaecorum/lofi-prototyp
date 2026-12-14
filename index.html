@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=13">
+  <link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
   <a class="skip" href="#inhalt">Zum Inhalt springen</a>
@@ -101,13 +101,20 @@
           <button class="btn primary play" id="play" type="button">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path id="playIcon" d="M7 4.5v15l12.5-7.5z"/></svg><span>Start</span>
           </button>
+          <button class="btn primary" id="stepBtn" type="button" hidden aria-disabled="true"><span id="stepLabel">Nächster Schritt</span></button>
           <button class="btn" id="stop" type="button">Abbrechen</button>
-          <label>Tempo
+          <label id="speedLabel">Tempo
             <select id="speed">
               <option value="0.5">0,5×</option>
               <option value="1" selected>1×</option>
               <option value="2">2×</option>
               <option value="4">4×</option>
+            </select>
+          </label>
+          <label>Daten
+            <select id="dataMode">
+              <option value="demo" selected>Demo</option>
+              <option value="live">Live (MVG)</option>
             </select>
           </label>
         </div>
@@ -119,10 +126,12 @@
         <datalist id="stations"></datalist>
       </form>
       <p class="error" id="destError" role="alert"></p>
+      <div class="trips" id="liveTrips" role="group" aria-label="Echte Verbindungen" hidden></div>
       <!-- Nicht sichtbar: Status nur für Screenreader, Fehler-Knopf ausgeblendet (zum Einblenden „hidden“ entfernen) -->
       <p class="sr" id="maphint" role="status"></p>
       <button class="btn err" id="errBtn" type="button" aria-disabled="true" hidden>Fehler auslösen</button>
       <div class="mapbox"><svg class="map" id="map" role="img" aria-label="Netzplan der Münchner U-Bahn, Linien U1 bis U8" aria-describedby="maphint"></svg></div>
+      <p class="source">Daten: MVG, inoffizielle Schnittstelle, nur für Studienzwecke.<span class="est-note"> Live-Züge mit gestricheltem Rand: Position geschätzt aus Abfahrtszeiten.</span><span id="liveStatus" role="status"></span></p>
     </section>
   </main>
 
@@ -131,7 +140,7 @@
   <script src="assets/tts/ort.wasm.min.js"></script>
   <script src="assets/tts/piper_phonemize.js"></script>
   <script src="assets/tts/thorsten.js"></script>
-  <script src="netz.js?v=13"></script>
-  <script src="app.js?v=13"></script>
+  <script src="netz.js?v=14"></script>
+  <script src="app.js?v=14"></script>
 </body>
 </html>
