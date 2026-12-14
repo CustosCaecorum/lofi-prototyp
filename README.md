@@ -15,7 +15,9 @@ Alternativ: `npm start`.
 
 ## Bedienung
 
-- **Haltestelle wählen:** Solange die Simulation gestoppt ist, in der Liste „Starthaltestelle“ wählen oder auf der Karte anklicken.
+- **Haltestelle wählen:** Solange die Simulation gestoppt ist, bei „Starthaltestelle“ eintippen (mit Vorschlägen, Enter übernimmt) oder auf der Karte anklicken.
+- **Linien filtern:** Die Linienschilder neben „Netzplan München“ antippen: erst nur diese Linie, weitere dazu oder weg; „Alle Linien“ zeigt wieder alles. Der Plan zoomt auf die gewählten Linien.
+- **Zoomen und verschieben:** Knöpfe + / − / „Ganzer Plan“ oben rechts im Plan, Mausrad oder Trackpad; mit gedrückter Maus ziehen. „Mitfahren“ hält die Person in der Mitte des Ausschnitts.
 - **Ziel eingeben:** untere Uhr-Taste drücken und das Ziel sagen (z. B. „Obersendling“ oder „Ich will zum Marienplatz“). Alternativ ins Feld „Zielhaltestelle“ über der Karte tippen.
 - **Start / Pause / Abbrechen:** oben rechts. „Abbrechen“ bricht alles ab: Fahrt, Ziel, Notruf, Zuhören, Ansage und Vibration; die Person steht wieder an der Starthaltestelle und man kann die Haltestelle wechseln.
 - **Obere Uhr-Taste – Info:** Abfahrt und Gleis an der Haltestelle, nächste Haltestelle während der Fahrt.

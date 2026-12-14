@@ -970,11 +970,143 @@ function pickStation(name) {
   if (S.dest === name) S.dest = null;
   log("System", "Person an " + name + " platziert");
 }
-// Auswahlliste = gleichwertige Alternative zum Anklicken der Karte (Tastatur, Screenreader)
-$("startStation").innerHTML = ALL.map(s => `<option${s === START ? " selected" : ""}>${s}</option>`).join("");
-$("startStation").addEventListener("change", e => { userAction(); pickStation(e.target.value); });
-// Liniennamen oben in der Überschrift des Netzplans
-$("lineBadges").innerHTML = LINE_IDS.map(l => `<span class="lb${LINES[l].color2 ? " dual" : ""}" style="${lineVar(l)}">${l}</span>`).join(" ");
+// Starthaltestelle eintippen (mit Vorschlagsliste) = gleichwertige Alternative zum Anklicken der Karte
+const startInput = $("startStation");
+startInput.value = START;
+function commitStart() {
+  const q = startInput.value.trim();
+  if (S.run !== "stopped" || !q) { startInput.value = S.home; clearStartError(); return; }
+  const name = findStation(q);
+  if (!name) {
+    const hit = similarStation(q);
+    $("startError").textContent = "Fehler: Starthaltestelle „" + q + "“ nicht gefunden." + (hit ? " Meintest du " + hit + "?" : " Bitte eine Haltestelle der Münchner U-Bahn eingeben.");
+    startInput.setAttribute("aria-invalid", "true");
+    return;
+  }
+  clearStartError();
+  startInput.value = name;
+  if (name !== S.home) pickStation(name);
+}
+function clearStartError() { $("startError").textContent = ""; startInput.removeAttribute("aria-invalid"); }
+startInput.addEventListener("change", () => { userAction(); commitStart(); });
+startInput.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); userAction(); commitStart(); } });
+startInput.addEventListener("focus", () => startInput.select());
+startInput.addEventListener("input", clearStartError);
+// ---------- Netzplan: Linien filtern, zoomen, verschieben ----------
+// Liniennamen oben in der Überschrift sind zugleich der Filter: antippen = nur diese Linie, weitere dazu oder weg.
+const shown = new Set();   // leer = alle Linien
+$("lineBadges").innerHTML = LINE_IDS.map(l => `<button type="button" class="lb${LINES[l].color2 ? " dual" : ""}" style="${lineVar(l)}" data-l="${l}" aria-pressed="false" aria-label="Nur ${l} zeigen">${l}</button>`).join("")
+  + `<button type="button" class="btn small" id="allLines" hidden>Alle Linien</button>`;
+document.head.appendChild(Object.assign(document.createElement("style"), {
+  textContent: LINE_IDS.map(l => `.map.hide-${l} .${l}:not(.mine)`).join(",") + "{opacity:.1;pointer-events:none}"
+}));
+for (const name of ALL) stationG[name].dataset.lines = linesAt(name).join(" ");
+function applyFilter(fit) {
+  const all = shown.size === 0;
+  for (const l of LINE_IDS) map.classList.toggle("hide-" + l, !all && !shown.has(l));
+  for (const b of $("lineBadges").querySelectorAll(".lb")) {
+    const on = shown.has(b.dataset.l);
+    b.setAttribute("aria-pressed", String(on));
+    b.setAttribute("aria-label", all ? "Nur " + b.dataset.l + " zeigen" : (on ? b.dataset.l + " ausblenden" : b.dataset.l + " dazunehmen"));
+  }
+  $("lineBadges").classList.toggle("filtered", !all);
+  $("allLines").hidden = all;
+  for (const name of ALL) stationG[name].classList.toggle("off", !all && !stationG[name].dataset.lines.split(" ").some(l => shown.has(l)));
+  if (fit) fitTo(all ? null : ALL.filter(n => linesAt(n).some(l => shown.has(l))));
+}
+$("lineBadges").addEventListener("click", e => {
+  if (e.target.id === "allLines") { shown.clear(); applyFilter(true); $("lineBadges").querySelector(".lb").focus(); return; }
+  const b = e.target.closest(".lb");
+  if (!b) return;
+  const l = b.dataset.l;
+  shown.has(l) ? shown.delete(l) : shown.add(l);
+  if (shown.size === LINE_IDS.length) shown.clear();
+  applyFilter(true);
+});
+
+// Ausschnitt des Plans (viewBox). Zoomen: Knöpfe, Mausrad, Trackpad; verschieben: ziehen.
+const FULLV = (({ x, y, width, height }) => ({ x, y, w: width, h: height }))(map.viewBox.baseVal);
+const view = { ...FULLV };
+let follow = false;
+// Seitenverhältnis der sichtbaren Fläche: der Plan füllt die ganze Fläche, auch wenn sie breiter ist als der Plan
+const ratio = () => { const r = map.getBoundingClientRect(); return r.width > 50 && r.height > 50 ? r.height / r.width : FULLV.h / FULLV.w; };
+const fullW = () => Math.max(FULLV.w, FULLV.h / ratio());
+function setView(x, y, w) {
+  const R = ratio(), maxW = fullW();
+  w = Math.min(maxW, Math.max(FULLV.w / 10, w));
+  const h = w * R;
+  // Mitte des Ausschnitts bleibt auf dem Plan
+  const cx = Math.min(FULLV.x + FULLV.w, Math.max(FULLV.x, x + w / 2)), cy = Math.min(FULLV.y + FULLV.h, Math.max(FULLV.y, y + h / 2));
+  x = w >= FULLV.w ? FULLV.x + (FULLV.w - w) / 2 : Math.min(FULLV.x + FULLV.w - w, Math.max(FULLV.x, cx - w / 2));
+  y = h >= FULLV.h ? FULLV.y + (FULLV.h - h) / 2 : Math.min(FULLV.y + FULLV.h - h, Math.max(FULLV.y, cy - h / 2));
+  Object.assign(view, { x, y, w, h });
+  map.setAttribute("viewBox", `${x} ${y} ${w} ${h}`);
+  const full = w >= maxW - 0.5;
+  $("zoomOut").setAttribute("aria-disabled", String(full));
+  $("zoomFit").setAttribute("aria-disabled", String(full && shown.size === 0));
+  $("zoomIn").setAttribute("aria-disabled", String(w <= FULLV.w / 10 + 0.5));
+}
+function zoomAt(f, cx = view.x + view.w / 2, cy = view.y + view.h / 2) {
+  const w = Math.min(fullW(), Math.max(FULLV.w / 10, view.w / f)), k = w / view.w;
+  setView(cx - (cx - view.x) * k, cy - (cy - view.y) * k, w);
+}
+function centerOn(x, y, w = view.w) { setView(x - w / 2, y - w * ratio() / 2, w); }
+// Ausschnitt so wählen, dass alle Haltestellen zu sehen sind (null = ganzer Plan)
+function fitTo(names) {
+  if (!names || !names.length) return setView(FULLV.x, FULLV.y, fullW());
+  const pts = names.map(P), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const x0 = Math.min(...xs) - 200, x1 = Math.max(...xs) + 260, y0 = Math.min(...ys) - 80, y1 = Math.max(...ys) + 80;
+  const w = Math.max(x1 - x0, (y1 - y0) / ratio());
+  centerOn((x0 + x1) / 2, (y0 + y1) / 2, w);
+}
+function svgPoint(e) {
+  const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(map.getScreenCTM().inverse());
+  return [pt.x, pt.y];
+}
+map.addEventListener("wheel", e => {
+  e.preventDefault();
+  const [x, y] = svgPoint(e);
+  zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0025)), x, y);   // ctrlKey = Trackpad-Zoom mit zwei Fingern
+}, { passive: false });
+let drag = null, dragged = false;
+map.addEventListener("pointerdown", e => {
+  if (e.button !== 0) return;
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, k: view.w / map.getBoundingClientRect().width };
+  dragged = false;
+});
+map.addEventListener("pointermove", e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!dragged && Math.hypot(dx, dy) < 6) return;
+  if (!dragged) { dragged = true; map.setPointerCapture(e.pointerId); map.classList.add("dragging"); follow = false; renderFollow(); }
+  setView(drag.vx - dx * drag.k, drag.vy - dy * drag.k, view.w);
+});
+const endDrag = () => { drag = null; map.classList.remove("dragging"); };
+map.addEventListener("pointerup", endDrag);
+map.addEventListener("pointercancel", endDrag);
+// Nach dem Verschieben kein Klick auf eine Haltestelle auslösen
+map.addEventListener("click", e => { if (dragged) { e.stopPropagation(); dragged = false; } }, true);
+$("zoomIn").addEventListener("click", () => zoomAt(1.6));
+$("zoomOut").addEventListener("click", () => zoomAt(1 / 1.6));
+$("zoomFit").addEventListener("click", () => { follow = false; renderFollow(); applyFilter(true); });
+$("follow").addEventListener("click", () => {
+  follow = !follow; renderFollow();
+  if (follow && view.w > FULLV.w / 2.5) zoomAt(view.w / (FULLV.w / 3));
+  followPerson(true);
+});
+function renderFollow() { $("follow").setAttribute("aria-pressed", String(follow)); }
+// Mitfahren: Ausschnitt folgt der Person (an der Haltestelle oder in der Bahn)
+function followPerson(now) {
+  if (!follow) return;
+  const p = S.person, tr = myTrain();
+  const [x, y] = p.where === "station" ? P(p.station) : tr ? trainXY(tr) : [null, null];
+  if (x == null) return;
+  const cx = view.x + view.w / 2, cy = view.y + view.h / 2;
+  if (Math.hypot(x - cx, y - cy) > 1) centerOn(now ? x : cx + (x - cx) * 0.15, now ? y : cy + (y - cy) * 0.15);   // weich hinterher
+}
+setView(FULLV.x, FULLV.y, fullW());
+// Fenstergröße ändert sich: Ausschnitt an die neue Fläche anpassen (Mitte und Maßstab bleiben)
+new ResizeObserver(() => centerOn(view.x + view.w / 2, view.y + view.h / 2, Math.min(view.w, fullW()))).observe(map.parentElement);
 function placeFlag(flag, name) {
   if (!name) { flag.setAttribute("visibility", "hidden"); return; }
   const [x, y] = P(name), lab = labelAt[name], r = stationR(name);
@@ -1299,14 +1431,18 @@ function connectBridge() {
       if (bridge.watches > before) { bridge.noTts = false; resendLoop(); }   // Uhr kam neu dazu: laufende Schleife nachreichen
       renderBridge();
     } else if (m.event === "watch-status" && m.status === "button") {
-      // Tasten der echten Uhr. Die Uhr-App ist noch auf dem Stand mit drei Tasten: Sie meldet nur „gedrückt“ oder
-      // „1,2 s gehalten“, kein Loslassen und keine zwei Tasten gleichzeitig. Deshalb so zugeordnet:
-      // obere Taste = Info; untere Taste kurz = Spracheingabe starten, nochmal = beenden; untere Taste halten = Notfall
-      // (hält man beide und drückt die untere zuletzt, kommt das hier an); Display antippen = Spracheingabe wie unten.
+      // Tasten der echten Uhr, wie im Simulator: obere Taste = Info, untere Taste halten und sprechen = Spracheingabe,
+      // beide Tasten halten = Notfall. Display antippen = Spracheingabe an/aus.
+      // (Ältere Uhr-Apps melden die untere Taste als „sos“: kurz = Spracheingabe, gehalten = Notfall.)
       userAction();
-      log("Taste", "Echte Uhr: " + ({ info: "obere Taste", sos: "untere Taste", mic: "Display" }[m.button] || m.button) + (m.hold ? " gehalten" : " gedrückt"));
+      const what = m.action ? { down: "untere Taste gedrückt", up: "untere Taste losgelassen", cancel: "untere Taste (beide Tasten)" }[m.action]
+        : ({ info: "obere Taste", sos: m.hold && m.button === "sos" ? "beide Tasten" : "untere Taste", mic: "Display" }[m.button] || m.button) + (m.hold ? " gehalten" : " gedrückt");
+      log("Taste", "Echte Uhr: " + what);
       if (m.button === "info") pressInfo();
-      else if (m.button === "sos" && m.hold) { if (S.sos) cancelSos(); else startSos("Untere Taste der Uhr gehalten"); }
+      else if (m.button === "mic" && m.action === "down") micDown();
+      else if (m.button === "mic" && m.action === "up") micUp(m.ms || 0);
+      else if (m.button === "mic" && m.action === "cancel") stopListening();
+      else if (m.button === "sos" && m.hold) { stopListening(); if (S.sos) cancelSos(); else startSos("Beide Uhr-Tasten gehalten"); }
       else if (m.button === "sos" || m.button === "mic") micKey();
     } else if (m.event === "watch-status" && m.status === "speech-unavailable") {
       bridge.noTts = true;                         // Uhr hat keine deutsche Stimme: ab jetzt spricht der Mac
@@ -1591,6 +1727,7 @@ function renderMap() {
     personG.setAttribute("visibility", "visible");
     personG.setAttribute("transform", `translate(${x},${y})`);
   } else personG.setAttribute("visibility", "hidden");
+  followPerson();
 }
 function renderControls() {
   const r = S.run, p = S.person;
@@ -1602,7 +1739,7 @@ function renderControls() {
   set("sosBtn", S.sos ? "Notruf abbrechen" : "Notfall auslösen");
   $("sosBtn").classList.toggle("active", S.sos);
   $("startStation").disabled = r !== "stopped";
-  if (r === "stopped" && $("startStation").value !== S.home) $("startStation").value = S.home;
+  if (document.activeElement !== startInput && !startInput.hasAttribute("aria-invalid") && startInput.value !== S.home) startInput.value = S.home;
   $("playIcon").setAttribute("d", running ? "M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z" : "M7 4.5v15l12.5-7.5z");
   let hint;
   if (r === "stopped") hint = "Person steht an " + S.home + ". Ziel sagen oder tippen, dann Start.";

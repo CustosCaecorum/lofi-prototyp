@@ -22,14 +22,15 @@ Am Mac im Terminal: `uhr/app/build.sh` → schreibt `uhr/begleiter-uhr.apk` neu.
 - Der Signierschlüssel `.werkzeuge/begleiter.p12` wird beim ersten Bau angelegt. Mit einem neuen Schlüssel muss die
   alte App vorher von der Uhr runter – das macht `Uhr-installieren.command` automatisch.
 
-## Bildschirme und Tasten (Stand: drei Tasten)
+## Bildschirme und Tasten
 
-Die Uhr zeigt die Figma-Frames des Simulators (`face`: idle, info, einsteigen, umsteigenHst, umsteigenFz, aussteigen, aussteigenFz, notfall). Die Grafiken liegen in `assets/watch/` (mit `render_assets.py` aus den SVGs erzeugt) und werden beim Bauen (`build.sh`) in die APK gepackt.
+Die Uhr zeigt die Figma-Frames des Simulators (`face`: idle, info, sprache, einsteigen, umsteigenHst, umsteigenFz, aussteigen, aussteigenFz, notfall). Die Grafiken liegen als PNG in `assets/watch/` (aus `../../assets/watch/*.svg`, siehe `render_assets.py`) und werden beim Bauen in die APK gepackt.
 
-| Bedienelement | Taste im Simulator | Druck | Halten (1,2 s) |
-|---|---|---|---|
-| oberer Knopf (STEM_1) | Info | Info | – |
-| unterer Knopf (STEM_2) | Notfall | Notfall | Notruf starten |
-| Display antippen | Spracheingabe | Spracheingabe | Sprache an/aus |
+| Bedienelement | wie im Simulator | Meldung an den Simulator |
+|---|---|---|
+| obere Taste (STEM_1) | Info | `button: info` |
+| untere Taste (STEM_2) | Spracheingabe: halten, sprechen, loslassen | `button: mic, action: down / up (ms)` |
+| beide Tasten 1,2 s halten | Notfall | `button: sos, hold: true` |
+| Display antippen | Spracheingabe an/aus | `button: mic` |
 
 Die Krone drücken gehört dem System (Startbildschirm / Assistent) und ist nicht belegbar. Das Drehen der Krone kommt als `crown` an.

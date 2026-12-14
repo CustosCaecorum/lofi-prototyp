@@ -14,11 +14,16 @@ def add(name, data, compress):
 for i in zin.infolist():
     n = i.filename
     if n.startswith("META-INF/") and n.endswith((".RSA", ".SF", ".MF", ".DSA")): continue
+    if n.startswith("assets/watch/"): continue        # Bilder kommen frisch aus assets/watch/ (siehe unten)
     if n == "classes3.dex":
         add(n, open(dex, "rb").read(), zipfile.ZIP_DEFLATED); continue
     data = zin.read(n)
     if n == "resources.arsc":   # App-Name auf der Uhr (gleich lang, damit die Datei gültig bleibt)
         data = data.replace(b"WoZ Watch", b"Begleiter")
     add(n, data, zipfile.ZIP_STORED if n == "resources.arsc" else i.compress_type)
+import glob, os
+here = os.path.dirname(os.path.abspath(__file__))
+for f in sorted(glob.glob(os.path.join(here, "assets", "watch", "*.png"))):
+    add("assets/watch/" + os.path.basename(f), open(f, "rb").read(), zipfile.ZIP_STORED)
 zout.close()
 print("ok")

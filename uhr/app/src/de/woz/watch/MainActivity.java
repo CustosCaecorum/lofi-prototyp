@@ -166,25 +166,33 @@ public class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- Tasten
 
-    /** So lange gedrückt halten = "halten" (wie HOLD_MS im Simulator). */
+    /** So lange beide Tasten halten = Notfall (wie HOLD_MS im Simulator). */
     private static final long HOLD_MS = 1200;
-    private int heldKey = -1;
-    private boolean holdFired = false;
+    // Tasten wie im Simulator: obere Taste = Info, untere Taste = Spracheingabe (halten und sprechen),
+    // beide Tasten zusammen halten = Notfall.
+    private boolean topDown = false, bottomDown = false, both = false, bothFired = false;
+    private long bottomSince = 0;
     private final Runnable holdRunnable = new Runnable() {
-        @Override public void run() {
-            holdFired = true;
-            sendButton(buttonFor(heldKey), true);
-        }
+        @Override public void run() { bothFired = true; sendButton("sos", true); }
     };
 
     /**
-     * Obere Taste (STEM_1) = Info, untere Taste (STEM_2) = Notfall (halten). Die Krone (STEM_PRIMARY) gehört dem System,
-     * die mittlere Taste des Simulators (Spracheingabe) ist deshalb das Antippen des Displays (halten: Sprache an/aus).
+     * Obere Taste (STEM_1) = Info, untere Taste (STEM_2) = Spracheingabe, beide zusammen = Notfall.
+     * Die Krone (STEM_PRIMARY) gehört dem System. Das Display antippen startet/beendet die Spracheingabe ebenfalls.
      */
     private static String buttonFor(int keyCode) {
         if (keyCode == KeyEvent.KEYCODE_STEM_1) return "info";
-        if (keyCode == KeyEvent.KEYCODE_STEM_2) return "sos";
+        if (keyCode == KeyEvent.KEYCODE_STEM_2) return "mic";
         return null;
+    }
+
+    private void sendMic(String action, long ms) {
+        Log.d("WoZKey", "-> Simulator: mic " + action);
+        try {
+            JSONObject o = new JSONObject();
+            o.put("button", "mic"); o.put("action", action); o.put("ms", ms);
+            send("button", o);
+        } catch (Exception ignored) { }
     }
 
     private boolean micDown = false, micHoldFired = false;
@@ -214,11 +222,15 @@ public class MainActivity extends Activity {
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         String b = buttonFor(keyCode);
         if (b == null) return super.onKeyDown(keyCode, event);
-        if (event.getRepeatCount() == 0) {
-            heldKey = keyCode;
-            holdFired = false;
+        if (event.getRepeatCount() > 0) return true;
+        if ("info".equals(b)) topDown = true; else { bottomDown = true; bottomSince = event.getEventTime(); }
+        if (topDown && bottomDown && !both) {
+            both = true; bothFired = false;
+            if ("info".equals(b)) sendMic("cancel", 0);      // untere Taste war zuerst unten: Zuhören abbrechen
             handler.removeCallbacks(holdRunnable);
             handler.postDelayed(holdRunnable, HOLD_MS);
+        } else if (!both && "mic".equals(b)) {
+            sendMic("down", 0);
         }
         return true;
     }
@@ -227,9 +239,15 @@ public class MainActivity extends Activity {
     public boolean onKeyUp(int keyCode, KeyEvent event) {
         String b = buttonFor(keyCode);
         if (b == null) return super.onKeyUp(keyCode, event);
-        handler.removeCallbacks(holdRunnable);
-        if (keyCode == heldKey && !holdFired) sendButton(b, false);
-        heldKey = -1;
+        boolean wasTop = topDown, wasBottom = bottomDown;
+        if ("info".equals(b)) topDown = false; else bottomDown = false;
+        if (both) {
+            handler.removeCallbacks(holdRunnable);
+            if (!topDown && !bottomDown) both = false;     // erst wenn beide wieder los sind, zählen Tasten einzeln
+            return true;
+        }
+        if ("info".equals(b) && wasTop) sendButton("info", false);
+        if ("mic".equals(b) && wasBottom) sendMic("up", event.getEventTime() - bottomSince);
         return true;
     }
 
@@ -559,6 +577,7 @@ public class MainActivity extends Activity {
                 case "idle":       img(canvas, "idle", 0, 0, 416, 416, k); break;
                 case "info":       img(canvas, "info", 0, 0, 416, 416, k); break;
                 case "aussteigen": img(canvas, "aussteigen", 0, 0, 416, 416, k); break;
+                case "sprache":    img(canvas, "spracheingabe", 0, 0, 416, 416, k); break;
                 case "einsteigen":
                     drawLineColor(canvas, lc, bg, W, H);
                     text(canvas, line, 208, 177, 160, k, Paint.Align.CENTER);

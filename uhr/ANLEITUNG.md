@@ -62,5 +62,7 @@ Die Uhr zeigt dieselben Bildschirme wie die gezeichnete Uhr im Simulator (Einste
 Stationszahl, Texte, Notruf) und lässt das Display an, solange die App „Begleiter“ offen ist.
 Oben steht „keine Verbindung", wenn die Uhr den Mac verloren hat. Quellcode: `app/`.
 Ein- und Umsteigen zeigt die Uhr in der Farbe der Linie (U1–U8, U7 und U8 zweifarbig).
+Tasten wie im Simulator: **obere Taste = Info**, **untere Taste halten und sprechen = Spracheingabe**,
+**beide Tasten etwa 1 Sekunde halten = Notfall**. Display antippen startet bzw. beendet die Spracheingabe ebenfalls.
 **Neue Version auf die Uhr bringen:** einmal `Uhr-installieren.command` doppelklicken – es entfernt die alte App selbst
 (nötig, weil die neue mit einem anderen Schlüssel signiert ist).

@@ -1,5 +1,8 @@
 """Rechnet die Figma-Grafiken aus ../../assets/watch/*.svg in PNG um (1 Pixel = 1 Pixel der Uhr, 416 x 416).
-Aufruf: python3 render_assets.py   (braucht: pip install cairosvg)"""
+Aufruf: python3 render_assets.py   (braucht: pip install cairosvg)
+Ohne cairosvg geht es auch mit Chrome, je Bild:
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --hide-scrollbars \
+    --default-background-color=00000000 --window-size=416,416 --screenshot=assets/watch/idle.png file:///…/assets/watch/idle.svg"""
 import glob, os
 import cairosvg
 here = os.path.dirname(os.path.abspath(__file__))

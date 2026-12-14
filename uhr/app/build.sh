@@ -23,7 +23,7 @@ if [[ ! -f $KS ]]; then
 fi
 
 B=$W/bau; rm -rf $B && mkdir -p $B/classes $B/out
-# Grundlage: die zuletzt eingecheckte APK (enthält Bibliotheken und Bilder)
+# Grundlage: die zuletzt eingecheckte APK (Bibliotheken, Manifest); Bilder kommen aus assets/watch/
 git show HEAD:uhr/begleiter-uhr.apk > $B/orig.apk 2>/dev/null || cp ../begleiter-uhr.apk $B/orig.apk
 "$JAVA_HOME/bin/javac" -source 8 -target 8 -nowarn -Xlint:-options -bootclasspath $AJ -classpath $CP -d $B/classes src/de/woz/watch/MainActivity.java
 "$JAVA" -cp $BT/d8.jar com.android.tools.r8.D8 --release --min-api 26 --lib $AJ \

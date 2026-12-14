@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=14">
+  <link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
   <a class="skip" href="#inhalt">Zum Inhalt springen</a>
@@ -120,17 +120,25 @@
         </div>
       </div>
       <form class="mapopts" id="form" autocomplete="off" novalidate>
-        <div class="field"><label for="startStation">Starthaltestelle</label><select id="startStation"></select></div>
+        <div class="field"><label for="startStation">Starthaltestelle</label><input id="startStation" type="text" list="stations" aria-describedby="startError"></div>
         <div class="field grow"><label for="dest">Zielhaltestelle, z. B. Obersendling</label><input id="dest" type="text" list="stations" aria-describedby="destError"></div>
         <button class="btn" type="submit">Ziel senden</button>
         <datalist id="stations"></datalist>
       </form>
+      <p class="error" id="startError" role="alert"></p>
       <p class="error" id="destError" role="alert"></p>
       <div class="trips" id="liveTrips" role="group" aria-label="Echte Verbindungen" hidden></div>
       <!-- Nicht sichtbar: Status nur für Screenreader, Fehler-Knopf ausgeblendet (zum Einblenden „hidden“ entfernen) -->
       <p class="sr" id="maphint" role="status"></p>
       <button class="btn err" id="errBtn" type="button" aria-disabled="true" hidden>Fehler auslösen</button>
-      <div class="mapbox"><svg class="map" id="map" role="img" aria-label="Netzplan der Münchner U-Bahn, Linien U1 bis U8" aria-describedby="maphint"></svg></div>
+      <div class="mapbox">
+        <div class="mapzoom" role="group" aria-label="Ausschnitt des Plans">
+          <button class="btn" id="zoomIn" type="button" aria-label="Vergrößern">+</button>
+          <button class="btn" id="zoomOut" type="button" aria-label="Verkleinern">−</button>
+          <button class="btn" id="zoomFit" type="button">Ganzer Plan</button>
+          <button class="btn" id="follow" type="button" aria-pressed="false">Mitfahren</button>
+        </div>
+        <svg class="map" id="map" role="img" aria-label="Netzplan der Münchner U-Bahn, Linien U1 bis U8" aria-describedby="maphint"></svg></div>
       <p class="source">Daten: MVG, inoffizielle Schnittstelle, nur für Studienzwecke.<span class="est-note"> Live-Züge mit gestricheltem Rand: Position geschätzt aus Abfahrtszeiten.</span><span id="liveStatus" role="status"></span></p>
     </section>
   </main>
@@ -140,7 +148,7 @@
   <script src="assets/tts/ort.wasm.min.js"></script>
   <script src="assets/tts/piper_phonemize.js"></script>
   <script src="assets/tts/thorsten.js"></script>
-  <script src="netz.js?v=14"></script>
-  <script src="app.js?v=14"></script>
+  <script src="netz.js?v=15"></script>
+  <script src="app.js?v=15"></script>
 </body>
 </html>
