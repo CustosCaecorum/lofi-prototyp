@@ -121,4 +121,4 @@ Halten und Sprechen wie im Simulator sowie Notfall mit beiden Tasten brauchen ei
 - `netz.js` – U-Bahn-Netz U1–U8 (Haltestellen, Farben, Fahrzeiten), aus MVG-Daten erzeugt
 - `uhr/` – alles für die echte Uhr (siehe oben)
 
-Im Demo-Modus sind Takt, Fahrzeiten und Gleise Beispieldaten.
+Im Demo-Modus sind die Fahrzeiten zwischen den Haltestellen echt (aus MVG-Fahrten, `netz.js`); Takt (5 Minuten, U7/U8 20 Minuten) und Gleise sind Beispieldaten. Tempo 1× ist Echtzeit, 20× (Voreinstellung) macht aus einer Minute Fahrt 3 Sekunden.

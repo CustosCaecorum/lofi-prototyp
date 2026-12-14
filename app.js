@@ -68,13 +68,17 @@ const STATION_INFO = {
 };
 const stationHint = (station, line) => (STATION_INFO[station] && STATION_INFO[station][line]) || "";
 
-// Zeiten in Simulations-Sekunden (bei Tempo 1× = echte Sekunden)
-const SEG = 3;          // Fahrt zwischen zwei Haltestellen
-const DWELL = 1.5;      // normaler Halt
-const DWELL_KEY = 6;    // Halt, wenn die Person ein-, aus- oder umsteigt (= Zeit für "Fehler: Ausstieg verpassen")
-const DWELL_NEAR = 4;   // Halt, wenn die Person am Bahnsteig steht oder in der Bahn sitzt (= Zeit für die anderen Fehler-Knöpfe)
-const HEADWAY = 21;     // Takt je Linie und Richtung (7 Minuten)
-const SIM_MIN = 3;      // 3 Sim-Sekunden = 1 angezeigte Minute
+// Zeiten in Simulations-Sekunden = echte Sekunden. Tempo 1× ist Echtzeit, 10× zehnmal so schnell.
+// Fahrzeit zwischen zwei Haltestellen: echte Minuten aus netz.js (aus MVG-Fahrten ermittelt).
+const segTime = (line, a, b) => (LINES[line].min[Math.min(a, b)] || 1.5) * 60;
+const DWELL = 30;       // normaler Halt (echt ca. eine halbe Minute)
+// Halte, bei denen die Person beteiligt ist, dauern mindestens einige Sekunden am Bildschirm, damit man folgen
+// und Testfehler auslösen kann (bei hohem Tempo hält die Bahn dafür etwas länger als in echt)
+const dwellKey = () => Math.max(DWELL, Math.min(120, 6 * S.speed));    // Person steigt ein, aus oder um (höchstens 2 Min, kürzer als der Takt)
+const dwellNear = () => Math.max(DWELL, Math.min(60, 3 * S.speed));   // Person am Bahnsteig oder in der Bahn
+const HEADWAY = { U7: 1200, U8: 1200 };                 // Takt je Richtung in Sekunden (U7/U8 alle 20 Minuten)
+const headway = l => HEADWAY[l] || 300;                 // sonst alle 5 Minuten
+const SIM_MIN = 60;     // 60 Sim-Sekunden = 1 angezeigte Minute
 const HOLD_MS = 1200;   // so lange beide Tasten halten für Notfall
 const TEMP_MS = 5000;   // so lange bleibt eine Antwort auf dem Display
 
@@ -170,7 +174,7 @@ function route(from, to) {
 // ---------- Zustand ----------
 const START = "Marienplatz";
 const S = {
-  run: "stopped", speed: 1, t: 0,
+  run: "stopped", speed: 20, t: 0,   // Tempo: 20× = eine Minute Fahrt dauert 3 Sekunden
   home: START, dest: null,
   person: { where: "station", station: START, train: null },
   leg: null,              // Teilstrecke, die gerade gefahren wird: { line, dir, to }
@@ -186,7 +190,7 @@ const S = {
 const L = { on: false, plan: null, planDest: null, options: [], deps: {}, positions: [], posTime: 0 };
 function resetSpawns() {
   S.nextSpawn = {};
-  LINE_IDS.forEach((l, k) => { S.nextSpawn[l] = { 1: k * 5, "-1": HEADWAY / 2 + k * 5 }; });
+  LINE_IDS.forEach((l, k) => { S.nextSpawn[l] = { 1: k * 37, "-1": headway(l) / 2 + k * 37 }; });
 }
 resetSpawns();
 
@@ -256,14 +260,14 @@ function spawn(line, dir) {
 }
 function stepTrains(dt) {
   for (const l of LINE_IDS) for (const d of [1, -1]) {
-    while (S.t >= S.nextSpawn[l][d]) { spawn(l, d); S.nextSpawn[l][d] += HEADWAY; }
+    while (S.t >= S.nextSpawn[l][d]) { spawn(l, d); S.nextSpawn[l][d] += headway(l); }
   }
   for (const tr of [...S.trains]) {
     if (tr.state === "dwell") {
       tr.wait -= dt;
       if (tr.wait <= 0) depart(tr);
     } else {
-      tr.pos += (tr.dir * dt) / SEG;
+      tr.pos += (tr.dir * dt) / segTime(tr.line, tr.at, tr.next);
       if ((tr.dir > 0 && tr.pos >= tr.next) || (tr.dir < 0 && tr.pos <= tr.next)) {
         tr.pos = tr.next;
         arrive(tr, tr.next);
@@ -280,23 +284,23 @@ function arrive(tr, i) {
     if (f && f.line === tr.line && f.dir === tr.dir && S.transfer && speaking() && !L.on) {
       // Umstiegsansage läuft noch: Person ist noch auf dem Weg zum Bahnsteig, diese Bahn ist verpasst.
       // Keine Einsteige-Ansage – erst die nächste Bahn wird angesagt.
-      tr.wait = DWELL_NEAR;
+      tr.wait = dwellNear();
       log("Bahnsteig", tr.line + " Richtung " + dirName(tr.line, tr.dir) + " fährt ein – Umstiegsansage läuft noch, Bahn verpasst. Person wartet auf die nächste.");
     } else if (f && f.line === tr.line && f.dir === tr.dir) {
-      S.vib = "board"; S.boardTrain = tr.id; tr.wait = DWELL_KEY;
+      S.vib = "board"; S.boardTrain = tr.id; tr.wait = dwellKey();
       log("Vibration", "Deine " + tr.line + " Richtung " + dirName(tr.line, tr.dir) + " ist da: einsteigen");
       // Richtung immer über die Endhaltestelle ansagen (wie auf der Zuganzeige)
       say("Deine " + tr.line + " Richtung " + dirName(tr.line, tr.dir) + ". Einsteigen.");
     } else {
-      tr.wait = DWELL_NEAR;
+      tr.wait = dwellNear();
       log("Bahnsteig", tr.line + " Richtung " + dirName(tr.line, tr.dir) + " fährt ein" + (f ? " (nicht deine Bahn)" : ""));
     }
   }
   if (p.where === "train" && p.train === tr.id) {
     log("Durchsage", name);
-    tr.wait = DWELL_NEAR;
+    tr.wait = dwellNear();
     if (S.leg && name === S.leg.to) {
-      tr.wait = DWELL_KEY;
+      tr.wait = dwellKey();
       log("Vibration", (name === S.dest ? "Jetzt aussteigen: " : "Jetzt umsteigen: ") + name);
     }
   }
@@ -414,6 +418,18 @@ function removeTrain(tr) {
   const g = trainShapes.get(tr.id);
   if (g) { g.remove(); trainShapes.delete(tr.id); }
 }
+// Reine Fahrzeit (ohne Halte) von Position p bis Haltestelle s
+function runTime(line, p, s) {
+  let t = 0;
+  const dir = Math.sign(s - p);
+  while (dir && Math.abs(s - p) > 1e-6) {
+    const a = dir > 0 ? Math.floor(p + 1e-6) : Math.ceil(p - 1e-6), b = a + dir;
+    const frac = Math.min(1, Math.abs(b - p));
+    t += frac * segTime(line, a, b);
+    p = b;
+  }
+  return t;
+}
 // Zeit, bis eine Bahn der Linie in Richtung dir an der Haltestelle ist
 function eta(line, station, dir) {
   const s = idx(line, station);
@@ -425,10 +441,10 @@ function eta(line, station, dir) {
     if (ahead <= 0) continue;
     const from = tr.state === "dwell" ? tr.at : tr.next;
     const stops = Math.max(0, Math.abs(s - from) - (tr.state === "dwell" ? 1 : 0));
-    best = Math.min(best, ahead * SEG + stops * DWELL + (tr.state === "dwell" ? tr.wait : 0));
+    best = Math.min(best, runTime(line, tr.pos, s) + stops * DWELL + (tr.state === "dwell" ? tr.wait : 0));
   }
   const start = dir > 0 ? 0 : LINES[line].st.length - 1;
-  return Math.min(best, (S.nextSpawn[line][dir] - S.t) + DWELL + Math.abs(s - start) * (SEG + DWELL));
+  return Math.min(best, (S.nextSpawn[line][dir] - S.t) + DWELL + runTime(line, start, s) + Math.abs(s - start) * DWELL);
 }
 function minText(line, station, d) {
   if (L.on) return liveMinText(line, station, d, true);
@@ -718,7 +734,7 @@ function play() {
   if (S.run === "stopped") {
     // Vorlauf: Linien füllen sich mit Zügen, damit sofort Betrieb ist
     S.quiet = true;
-    for (let k = 0; k < 1500; k++) { S.t += 0.1; stepTrains(0.1); }
+    for (let k = 0; k < 4200; k++) { S.t += 1; stepTrains(1); }   // gut eine Stunde Betrieb vorab
     S.quiet = false;
     for (const l of LINE_IDS) for (const d of [1, -1]) S.nextSpawn[l][d] -= S.t;
     S.t = 0;

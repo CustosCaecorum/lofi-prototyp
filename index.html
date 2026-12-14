@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=15">
+  <link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
   <a class="skip" href="#inhalt">Zum Inhalt springen</a>
@@ -105,10 +105,13 @@
           <button class="btn" id="stop" type="button">Abbrechen</button>
           <label id="speedLabel">Tempo
             <select id="speed">
-              <option value="0.5">0,5×</option>
-              <option value="1" selected>1×</option>
+              <option value="1">1× (Echtzeit)</option>
               <option value="2">2×</option>
               <option value="4">4×</option>
+              <option value="5">5×</option>
+              <option value="10">10×</option>
+              <option value="20" selected>20×</option>
+              <option value="60">60×</option>
             </select>
           </label>
           <label>Daten
@@ -148,7 +151,7 @@
   <script src="assets/tts/ort.wasm.min.js"></script>
   <script src="assets/tts/piper_phonemize.js"></script>
   <script src="assets/tts/thorsten.js"></script>
-  <script src="netz.js?v=15"></script>
-  <script src="app.js?v=15"></script>
+  <script src="netz.js?v=16"></script>
+  <script src="app.js?v=16"></script>
 </body>
 </html>
