@@ -1025,6 +1025,7 @@ $("lineBadges").addEventListener("click", e => {
 });
 
 // Ausschnitt des Plans (viewBox). Zoomen: Knöpfe, Mausrad, Trackpad; verschieben: ziehen.
+let markScale = 1;
 const FULLV = (({ x, y, width, height }) => ({ x, y, w: width, h: height }))(map.viewBox.baseVal);
 const view = { ...FULLV };
 let follow = false;
@@ -1040,6 +1041,9 @@ function setView(x, y, w) {
   x = w >= FULLV.w ? FULLV.x + (FULLV.w - w) / 2 : Math.min(FULLV.x + FULLV.w - w, Math.max(FULLV.x, cx - w / 2));
   y = h >= FULLV.h ? FULLV.y + (FULLV.h - h) / 2 : Math.min(FULLV.y + FULLV.h - h, Math.max(FULLV.y, cy - h / 2));
   Object.assign(view, { x, y, w, h });
+  // Bahnen und Person bleiben auch in der Gesamtansicht sichtbar: mindestens ca. 13 px groß auf dem Bildschirm
+  const px = map.getBoundingClientRect().width;
+  markScale = px > 50 ? Math.max(1, Math.min(5, (w / px) * 13 / 20)) : 1;   // Kreis 20 Einheiten → mind. 13 px
   map.setAttribute("viewBox", `${x} ${y} ${w} ${h}`);
   const full = w >= maxW - 0.5;
   $("zoomOut").setAttribute("aria-disabled", String(full));
@@ -1322,7 +1326,7 @@ function renderLiveTrains() {
     }
     const pos = advance(t.line, t.pos, t.dir, gone);
     const [x, y] = lineXY(t.line, pos, t.dir);
-    g.setAttribute("transform", `translate(${x},${y})`);
+    g.setAttribute("transform", `translate(${x},${y}) scale(${markScale})`);
   });
 }
 function advance(line, pos, dir, minutes) {
@@ -1723,13 +1727,13 @@ function renderMap() {
     const g = trainShapes.get(t.id);
     if (!g) continue;
     const [x, y] = trainXY(t);
-    g.setAttribute("transform", `translate(${x},${y})`);
+    g.setAttribute("transform", `translate(${x},${y}) scale(${markScale})`);
     g.classList.toggle("mine", p.where === "train" && p.train === t.id);
   }
   if (p.where === "station") {
     const [x, y] = P(p.station);
     personG.setAttribute("visibility", "visible");
-    personG.setAttribute("transform", `translate(${x},${y})`);
+    personG.setAttribute("transform", `translate(${x},${y}) scale(${markScale})`);
   } else personG.setAttribute("visibility", "hidden");
   followPerson();
 }
