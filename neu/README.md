@@ -109,7 +109,19 @@ Mit der Spracheingabe kann man mehr sagen als nur eine Haltestelle. Ablauf:
   Zeiten, Gleise und Wege kommen immer aus dem Simulator, die KI erfindet nichts. Solange sie nachdenkt, zeigt die Uhr das Ohr.
 - **Ohne Ollama** (oder online auf GitHub Pages): Haltestellen, Orte, Schlüsselwörter und häufige Fragen gehen trotzdem; andere Fragen → „Das weiß ich leider nicht.“
 
-Einrichten: Ollama-App installieren (läuft dann im Hintergrund), Modell einmalig laden: `ollama pull qwen3.5:4b`.
+### KI-Assistent selbst ausprobieren (Mac, ca. 10 Minuten)
+
+Online (GitHub Pages) gibt es nur die Schlüsselwörter. Mit KI läuft es auf dem eigenen Mac:
+
+1. Projekt laden: auf GitHub „Code → Download ZIP“ und entpacken (oder `git clone https://github.com/CustosCaecorum/lofi-prototyp.git`).
+2. [Node.js](https://nodejs.org) (LTS) installieren, falls noch nicht da.
+3. [Ollama](https://ollama.com/download) installieren und öffnen (läuft dann im Hintergrund, oben in der Menüleiste).
+4. Modell einmalig laden (ca. 3,5 GB): im Terminal `ollama pull qwen3.5:4b`. Mindestens 8 GB Arbeitsspeicher, besser 16 GB.
+5. `uhr/Simulator-starten.command` doppelklicken. Im Terminal steht dann „KI-Assistent bereit“, im Simulator unter dem
+   Plan „KI-Assistent: aktiv“. Der Browser öffnet http://localhost:3000 (Chrome für die Spracheingabe).
+6. Mikrofon-Taste halten und frei sprechen, oder Sätze ins Zielfeld tippen.
+
+Mit Claude Code: Projektordner öffnen und sagen „Richte mir den KI-Assistenten ein“ – die Schritte stehen auch in `CLAUDE.md`.
 Test im Terminal: `node uhr/assistent.js "Ich will zur Allianz Arena"`. Anderes Modell: `OLLAMA_MODEL=… node bridge.js`.
 Auch Text im Zielfeld geht diesen Weg (gut zum Testen).
 

@@ -65,3 +65,15 @@ CSS), aber den Code drin lassen.
   - Netzplan zoomt.
   - Die Uhr verbindet sich über die Bridge, vibriert und spricht.
 - `_to_delete/` und `.DS_Store` gehören nicht ins Repo.
+
+## Wenn jemand den KI-Assistenten ausprobieren will
+
+Schritt für Schritt begleiten, jeweils sagen, auf welchem Gerät (Mac, Browser):
+1. Prüfen: `node -v` (sonst https://nodejs.org LTS installieren lassen) und `curl -s localhost:11434/api/version`
+   (keine Antwort: Ollama von https://ollama.com/download installieren und öffnen lassen; Installieren macht die Person selbst).
+2. Modell: `ollama list`; fehlt `qwen3.5:4b`, dann `ollama pull qwen3.5:4b` (ca. 3,5 GB, vorher Bescheid geben).
+3. Starten: `uhr/Simulator-starten.command` (oder `cd uhr && npm install && node bridge.js`), dann http://localhost:3000.
+   Die Bridge meldet „🤖 KI-Assistent bereit“; im Simulator steht unter dem Plan „KI-Assistent: aktiv“.
+4. Test ohne Browser: `node uhr/assistent.js "Ich will zum Odeonsplatz"`.
+Online (GitHub Pages) läuft nur der Teil ohne KI (Orte, Schlüsselwörter, häufige Fragen).
+
