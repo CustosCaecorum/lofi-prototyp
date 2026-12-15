@@ -25,7 +25,19 @@ function fit() {   // Screen (402 × 874) so groß wie möglich, mittig
 addEventListener("resize", fit);
 let lastHtml = "";
 function render() {
-  const html = phoneFaceHtml(st.c, { info: st.act === "info" || st.infoWait, mic: st.act === "mic" || st.listening, bell: st.act === "bell" });
+  const down = { info: st.act === "info" || st.infoWait, mic: st.act === "mic" || st.listening, bell: st.act === "bell" };
+  // Solange ein Finger auf einem Knopf liegt, den Knopf NICHT neu erzeugen: Safari auf dem iPhone schickt das
+  // Loslassen an genau diesen Knopf; wäre er ersetzt, käme es nie an. Dann nur „gedrückt“ umschalten.
+  if (st.act) {
+    for (const b of $("screen").querySelectorAll("[data-act]")) {
+      const a = b.dataset.act;
+      if (a === "bell") b.classList.toggle("holding", down.bell);
+      else if (a === "info" || a === "mic") b.classList.toggle("down", !!down[a]);
+    }
+    lastHtml = "";
+    return;
+  }
+  const html = phoneFaceHtml(st.c, down);
   if (html !== lastHtml) { $("screen").innerHTML = html; lastHtml = html; }
 }
 
@@ -97,10 +109,15 @@ function stopVibration() {
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 function startListening() {
   stopSpeech();
-  st.listening = true; st.heard = []; st.interim = "";
+  st.listening = true; st.heard = []; st.interim = ""; st.recEnded = false;
+  startRec();
+}
+// Eine Erkennungsrunde. Safari beendet sie nach einer kurzen Pause von selbst; solange der Finger noch auf
+// „Sprechen“ liegt, startet sofort die nächste, das Gehörte wird gesammelt.
+function startRec() {
   if (!Recognition) return;
   const r = new Recognition();
-  r.lang = "de-DE"; r.interimResults = true; r.continuous = true; r.maxAlternatives = 5;
+  r.lang = "de-DE"; r.interimResults = true; r.continuous = false; r.maxAlternatives = 5;
   r.onresult = e => {
     st.interim = "";
     for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -108,14 +125,21 @@ function startListening() {
       if (e.results[i].isFinal) st.heard.push(alts); else st.interim = alts[0];
     }
   };
-  r.onend = () => { if (st.rec === r) finish(); };
+  r.onerror = e => { if (e.error !== "no-speech" && e.error !== "aborted") send({ status: "speech-error", error: e.error || "unbekannt" }); };
+  r.onend = () => {
+    if (st.rec !== r) return;
+    if (st.interim) { st.heard.push([st.interim]); st.interim = ""; }   // Zwischenstand nicht verlieren
+    if (upInfo) return finish();
+    if (st.act === "mic") return startRec();
+    st.recEnded = true;
+  };
   st.rec = r;
-  try { r.start(); } catch (err) { st.rec = null; }
+  try { r.start(); } catch (err) { st.rec = null; send({ status: "speech-error", error: "start: " + err.message }); }
 }
 let upInfo = null;   // Loslassen gemeldet, Ergebnis der Erkennung kommt gleich
 function stopListening(ms) {
   upInfo = { ms };
-  if (st.rec) { try { st.rec.stop(); } catch (e) { finish(); } setTimeout(() => { if (upInfo) finish(); }, 1500); }
+  if (st.rec && !st.recEnded) { try { st.rec.stop(); } catch (e) { finish(); } setTimeout(() => { if (upInfo) finish(); }, 3000); }
   else finish();
 }
 function finish() {
@@ -136,7 +160,7 @@ scr.addEventListener("pointerdown", e => {
   const b = e.target.closest("[data-act]");
   if (!b) return;
   e.preventDefault();
-  try { scr.setPointerCapture(e.pointerId); } catch (err) {}
+  try { b.setPointerCapture(e.pointerId); } catch (err) {}
   st.act = b.dataset.act; st.t0 = performance.now();
   if (st.act === "cancel") { st.act = null; button("cancel"); return; }
   if (st.act === "mic") { button("mic", { action: "down" }); startListening(); }
@@ -153,6 +177,10 @@ function up(ok) {
 }
 scr.addEventListener("pointerup", () => up(true));
 scr.addEventListener("pointercancel", () => up(false));
+addEventListener("pointerup", () => up(true));
+addEventListener("pointercancel", () => up(false));
+addEventListener("touchend", () => up(true));
+addEventListener("touchcancel", () => up(false));
 scr.addEventListener("contextmenu", e => e.preventDefault());
 
 // ---------- Start: einmal tippen (iOS erlaubt Ton und Haptik erst nach einer Berührung) ----------

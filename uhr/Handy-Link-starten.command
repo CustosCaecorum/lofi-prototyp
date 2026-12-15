@@ -1,6 +1,6 @@
 #!/bin/zsh
 # =====================================================================
-#  Handy-Link: macht den Simulator über einen Cloudflare-Tunnel per https erreichbar,
+#  Handy-Link: startet eine eigene Bridge (Port 3030) und macht sie über einen Cloudflare-Tunnel per https erreichbar,
 #  damit das iPhone die Handy-Screens zeigt (https braucht Safari fürs Mikrofon).
 #  Kostenlos und ohne Anmeldung. Doppelklick genügt.
 #  Der Link wird in die Zwischenablage kopiert (am iPhone einfügen oder per AirDrop/Nachricht schicken).
@@ -9,25 +9,31 @@
 cd "${0:A:h}"
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 
-# 1) Bridge (Simulator) läuft? Sonst in eigenem Fenster starten.
-#    Nur die Bridge antwortet unter /api/… mit „Unbekannter Pfad“. Läuft auf Port 3000 etwas anderes
-#    (z. B. „npx serve“), fehlt die Verbindung zum Handy (WebSocket) – dann abbrechen und Bescheid geben.
-if curl -s -o /dev/null http://localhost:3000/ && ! curl -s http://localhost:3000/api/bridge-check | grep -q "Unbekannter Pfad"; then
-  echo ""
-  echo "Auf Port 3000 läuft schon etwas anderes als die Bridge (z. B. „npx serve“ oder „npm start“)."
-  echo "Dann kann sich das Handy nicht verbinden. Bitte das andere Terminal-Fenster schließen"
-  echo "und dieses Skript nochmal doppelklicken (es startet dann den Simulator richtig)."
-  read "?Enter drücken zum Schließen…"; exit 1
+# 1) Eigene Bridge für den Handy-Test auf Port 3030 starten (unabhängig davon, was auf 3000 läuft).
+#    Der Simulator dazu öffnet sich unter http://localhost:3030.
+PORT=3030
+if ! command -v node >/dev/null 2>&1 && [[ -s "$HOME/.nvm/nvm.sh" ]]; then source "$HOME/.nvm/nvm.sh" >/dev/null 2>&1; fi
+if ! command -v node >/dev/null 2>&1; then
+  echo "Node.js fehlt auf diesem Mac. Bitte von https://nodejs.org die LTS-Version installieren."
+  open "https://nodejs.org"; read "?Enter drücken zum Schließen…"; exit 1
 fi
-if ! curl -s -o /dev/null http://localhost:3000/; then
-  echo "Simulator läuft noch nicht – ich starte ihn in einem eigenen Fenster …"
-  open "Simulator-starten.command"
-  for i in {1..40}; do sleep 1; curl -s -o /dev/null http://localhost:3000/ && break; done
-  if ! curl -s -o /dev/null http://localhost:3000/; then
-    echo "Der Simulator startet nicht. Erst „Simulator-starten“ doppelklicken, dann nochmal hier."
-    read "?Enter drücken zum Schließen…"; exit 1
+if [[ ! -d node_modules/ws ]]; then
+  echo "Einmalige Einrichtung (lädt ein kleines Paket aus dem Internet)…"
+  npm install --silent --no-audit --no-fund || { echo "Einrichtung fehlgeschlagen."; read "?Enter drücken zum Schließen…"; exit 1; }
+fi
+BRIDGE_PID=""
+if curl -s "http://localhost:$PORT/api/bridge-check" | grep -q "Unbekannter Pfad"; then
+  echo "Bridge läuft schon auf Port $PORT."
+else
+  BLOG="$(mktemp -t handy-bridge)"
+  PORT=$PORT node bridge.js >"$BLOG" 2>&1 &
+  BRIDGE_PID=$!
+  for i in {1..20}; do sleep 0.5; curl -s "http://localhost:$PORT/api/bridge-check" | grep -q "Unbekannter Pfad" && break; done
+  if ! curl -s "http://localhost:$PORT/api/bridge-check" | grep -q "Unbekannter Pfad"; then
+    echo "Die Bridge startet nicht:"; cat "$BLOG"; read "?Enter drücken zum Schließen…"; exit 1
   fi
 fi
+open "http://localhost:$PORT"
 
 # 2) cloudflared besorgen (einmalig, liegt dann in uhr/.cloudflared/)
 CF="$(command -v cloudflared)"
@@ -48,9 +54,9 @@ fi
 
 # 3) Tunnel starten und Link abwarten
 LOG="$(mktemp -t handy-link)"
-"$CF" tunnel --no-autoupdate --url http://localhost:3000 >"$LOG" 2>&1 &
+"$CF" tunnel --no-autoupdate --url "http://localhost:$PORT" >"$LOG" 2>&1 &
 PID=$!
-trap 'kill $PID 2>/dev/null; rm -f "$LOG"' EXIT INT TERM
+trap 'kill $PID $BRIDGE_PID 2>/dev/null; rm -f "$LOG"' EXIT INT TERM
 URL=""
 for i in {1..45}; do
   URL="$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' "$LOG" | head -1)"
@@ -72,7 +78,8 @@ echo "      $LINK"
 echo ""
 echo "  Auf dem iPhone in Safari öffnen (Spracherkennung geht nur dort),"
 echo "  „Starten“ antippen. Tipp: Teilen → „Zum Home-Bildschirm“."
-echo "  Der Simulator auf dem Mac schaltet dann auf „Smartphone“."
+echo "  Simulator mit Karte auf dem Mac: http://localhost:$PORT"
+echo "  (schaltet auf „Smartphone“, sobald das iPhone verbunden ist)"
 echo "  Fenster offen lassen – schließen beendet den Link."
 echo "=============================================================="
 echo ""

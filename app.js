@@ -257,6 +257,58 @@ function norm(s) { return s.toLowerCase().replace(/ß/g, "ss").replace(/[^a-zä�
 const lineOn = l => shown.size === 0 || shown.has(l);
 const served = name => linesAt(name).some(lineOn);
 const stationPool = () => (shown.size === 0 ? ALL : ALL.filter(served));
+// Gesprochenes Ziel: Die Spracherkennung schreibt Haltestellen oft anders („Josefsplatz“, „Marien Platz“,
+// „Münchener Freiheit“). Deshalb erst normal suchen, dann ähnlich klingende Namen: für jedes Stück des Satzes
+// (1–4 Wörter) Abstand der Buchstaben und der Kölner Phonetik zu jedem Haltestellennamen.
+function colognePhonetic(w) {
+  w = w.toLowerCase().replace(/ä/g, "a").replace(/ö/g, "o").replace(/ü/g, "u").replace(/ß/g, "s").replace(/[^a-z]/g, "");
+  let out = "";
+  for (let i = 0; i < w.length; i++) {
+    const c = w[i], p = w[i - 1] || "", n = w[i + 1] || "";
+    let d = "";
+    if ("aeijouy".includes(c)) d = "0";
+    else if (c === "b" || (c === "p" && n !== "h")) d = "1";
+    else if ((c === "d" || c === "t") && !"csz".includes(n)) d = "2";
+    else if ("fvw".includes(c) || (c === "p" && n === "h")) d = "3";
+    else if ("gkq".includes(c)) d = "4";
+    else if (c === "c") d = i === 0 ? ("ahkloqrux".includes(n) ? "4" : "8") : ("sz".includes(p) || !"ahkoqux".includes(n) ? "8" : "4");
+    else if (c === "x") d = "ck".includes(p) ? "8" : "48";
+    else if (c === "l") d = "5";
+    else if ("mn".includes(c)) d = "6";
+    else if (c === "r") d = "7";
+    else if ("sz".includes(c) || ((c === "d" || c === "t") && "csz".includes(n))) d = "8";
+    out += d;
+  }
+  return out.replace(/(.)\1+/g, "$1").replace(/(?!^)0/g, "");
+}
+function lev(a, b) {
+  const m = a.length, n = b.length, d = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    let prev = d[0]; d[0] = i;
+    for (let j = 1; j <= n; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; }
+  }
+  return d[n];
+}
+const SPOKEN = {};   // Haltestelle → { n: Buchstaben ohne Leerzeichen, k: Phonetik }
+function spokenStation(texts) {
+  for (const t of texts) { const hit = t && findStation(t); if (hit) return hit; }
+  let best = null, score = Infinity;
+  for (const t of texts) {
+    const words = (t || "").toLowerCase().split(/[\s-]+/).filter(Boolean);
+    for (let i = 0; i < words.length; i++) for (let len = 1; len <= 4 && i + len <= words.length; len++) {
+      const piece = norm(words.slice(i, i + len).join("")), pk = colognePhonetic(piece);
+      if (piece.length < 3) continue;
+      for (const s of stationPool()) {
+        const ref = SPOKEN[s] ||= { n: norm(s), k: colognePhonetic(s) };
+        const d1 = lev(piece, ref.n) / Math.max(piece.length, ref.n.length);
+        const d2 = lev(pk, ref.k) / Math.max(pk.length, ref.k.length, 1);
+        const sc = 0.55 * d1 + 0.45 * d2;
+        if (sc < score) { score = sc; best = s; }
+      }
+    }
+  }
+  return score <= 0.3 ? best : null;
+}
 // Eingegebene Haltestelle gibt es, sie liegt aber auf einer ausgeblendeten Linie
 function hiddenStation(q) {
   if (shown.size === 0) return null;
@@ -636,8 +688,8 @@ function startListening() {
     stopListening();
     const full = heard.map(a => a[0]).join(" ").trim();
     if (!full) { pulse("warning"); return say("Nicht verstanden. Bitte nochmal.", "Nicht verstanden", ""); }
-    const pick = [full, ...heard.flat()].find(c => findStation(c)) || full;
-    log("Eingabe", "Gesprochen: „" + full + "“");
+    const pick = spokenStation([full, ...heard.flat()]) || full;
+    log("Eingabe", "Gesprochen: „" + full + "“" + (pick !== full ? " → " + pick : ""));
     setDestination(pick);
   };
   rec = r;
@@ -1635,6 +1687,8 @@ function renderBridge() {
 function phoneEvent(m) {
   userAction();
   if (m.status === "hello") return log("System", "Handy: " + (m.device || "verbunden") + (m.speech === false ? " (ohne Spracherkennung)" : ""));
+  if (m.status === "speech-error") return log("System", "Spracherkennung am Handy: " + m.error
+    + ({ "not-allowed": " (Mikrofon nicht erlaubt)", "service-not-allowed": " (Diktieren/Siri am iPhone einschalten)", "no-speech": " (nichts gehört)" }[m.error] || ""));
   if (m.status !== "button") return;
   const b = m.button, a = m.action;
   log("Taste", "Handy: " + ({ info: "Info", mic: "Sprechen", bell: "Glocke", cancel: "Notruf abbrechen", nfc: "NFC-Tag" }[b] || b)
@@ -1656,8 +1710,8 @@ function phoneEvent(m) {
     if ((m.ms || 0) < TAP_MS) { pulse("warning"); return say("Zum Sprechen Taste gedrückt halten.", "Gedrückt halten", ""); }
     const full = (m.text || "").trim(), alts = m.alts || [];
     if (!full) { pulse("warning"); return say("Nicht verstanden. Bitte nochmal.", "Nicht verstanden", ""); }
-    const pick = [full, ...alts].find(c => findStation(c)) || full;
-    log("Eingabe", "Gesprochen (Handy): „" + full + "“");
+    const pick = spokenStation([full, ...alts]) || full;
+    log("Eingabe", "Gesprochen (Handy): „" + full + "“" + (pick !== full ? " → " + pick : ""));
     setDestination(pick);
   }
 }
