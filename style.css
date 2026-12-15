@@ -96,6 +96,9 @@ input { padding: .375rem .75rem; } select { padding: .375rem .5rem; max-width: 1
 .btn.primary:hover { border-color: var(--fg); }
 .btn.danger { border-color: var(--danger); color: var(--danger); }
 .btn.danger.active { background: var(--danger); color: var(--on-danger); }
+/* Notfall halten: Knopf füllt sich von links, gleichzeitig mit dem roten Ring um die Uhr */
+.btn.danger { background-image: linear-gradient(90deg, color-mix(in srgb, var(--danger) 25%, transparent) calc(var(--p) * 1%), transparent 0); }
+.btn.danger.holding { animation: fill .95s linear .25s forwards; }
 .btn.err { border-color: var(--danger); color: var(--danger); min-width: 15.5rem; }
 .btn[aria-disabled="true"] { border-style: dashed; border-color: var(--ctl); color: var(--muted); cursor: not-allowed; }
 .btn[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); }
@@ -110,9 +113,17 @@ input[aria-invalid="true"] { border-color: var(--danger); border-width: 3px; }
 .bridgestatus::before { content: ""; width: .75rem; height: .75rem; border-radius: 50%; border: 2px solid currentColor; }
 .bridgestatus.on { color: var(--fg); font-weight: 700; }
 .bridgestatus.on::before { background: currentColor; }
-.watchrow { padding: .75rem 0 .25rem 2.5rem; }
-.watch { --w: 260; position: relative; width: calc(var(--w) * 1px); height: calc(var(--w) * 1px); --k: calc(var(--w) / 416); }
-.case { position: relative; width: 100%; height: 100%; border-radius: 50%; box-shadow: 0 0 0 7px #2B2B2B, 0 0 0 8px #919191; }
+/* --w = Durchmesser des Displays in px. app.js passt ihn an die Breite der Spalte an; alles an der Uhr ist ein Vielfaches davon. */
+.stage { --w: 288; position: relative; overflow: hidden; margin: 0 -1.25rem; height: calc(var(--w) * 1.22px);
+         display: flex; align-items: center; justify-content: center; }
+.watch { --k: calc(var(--w) / 416); position: relative; z-index: 1; width: calc(var(--w) * 1px); height: calc(var(--w) * 1px); color: var(--fg); }
+/* Vibration: pro Impuls läuft ein Kreis von der Uhr nach außen (wie ein Tropfen im Wasser), Umriss wie die Uhr */
+.rings { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.rings i { position: absolute; left: 50%; top: 50%; border-radius: 50%; border: 5px solid var(--fg); transform: translate(-50%, -50%); opacity: 0; will-change: transform, opacity; }
+/* Uhr als Umriss: Gehäuse mit schmalem Rand, das Display füllt es fast ganz */
+.body { position: absolute; inset: 0; z-index: 1; }
+.bezel { position: absolute; inset: calc(var(--w) * -.045px); border-radius: 50%; border: 3px solid var(--fg); background: var(--surface); }
+.case { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; }
 .screen { width: 100%; height: 100%; border-radius: 50%; background: #000; position: relative; overflow: hidden; }
 /* Figma-Screens (416 × 416) */
 .face {
@@ -137,23 +148,21 @@ input[aria-invalid="true"] { border-color: var(--danger); border-width: 3px; }
 .face .sos-text { left: 0; width: 368px; text-align: center; top: 178px; font-size: 108px; }
 .face .i-notfall { left: 108px; top: 50px; width: 152px; height: 120px; }
 
-/* Zwei Tasten am Uhrrand; ::after vergrößert die Trefferfläche auf 48 × 64 px */
-.sidebtn {
-  position: absolute; width: 20px; height: 56px; margin: -28px 0 0 -10px; border: 1px solid #919191; border-radius: 10px; cursor: pointer; padding: 0;
-  background: #3D3D3D; touch-action: none; z-index: 2;
-}
-.sidebtn::after { content: ""; position: absolute; inset: -4px -14px; }
-.sidebtn.b1 { left: 89.5%; top: 10.5%; transform: rotate(-45deg); }
-.sidebtn.b3 { left: 89.5%; top: 89.5%; transform: rotate(45deg); }
-.sidebtn:hover { background: #5C5C5C; }
-.sidebtn.b1:active, .sidebtn.b1.down { transform: rotate(-45deg) translateX(-4px); background: var(--accent); }
-.sidebtn.b3:active, .sidebtn.b3.down { transform: rotate(45deg) translateX(-4px); background: var(--accent); }
-.btnlabels { position: absolute; left: 100%; top: 0; width: 8rem; height: 100%; font-weight: 700; font-size: 1rem; pointer-events: none; }
-.btnlabels > span { position: absolute; left: 0; line-height: 1.25; }
-.btnlabels small { display: block; font-weight: 400; font-size: 1rem; color: var(--muted); }
-.btnlabels .l1 { top: 2%; } .btnlabels .l3 { bottom: -4%; }
+/* Zwei Tasten links und rechts am Gehäuse, nur als Umriss; ::after vergrößert die Trefferfläche */
+.sidebtn { position: absolute; z-index: 0; width: calc(var(--w) * .1px); height: calc(var(--w) * .3px); top: calc(var(--w) * .35px);
+           border: 3px solid var(--fg); border-radius: 999px; background: var(--surface); padding: 0; cursor: pointer; touch-action: none; }
+.sidebtn::after { content: ""; position: absolute; inset: -8px -10px; }
+.sidebtn.b1 { left: calc(var(--w) * -.115px); }
+.sidebtn.b3 { left: calc(var(--w) * 1.015px); }
+.sidebtn:hover { background: var(--soft); }
+.sidebtn:active, .sidebtn.down { background: var(--fg); }
+/* Beschriftung unter der Taste, nach außen gerückt, damit sie das Gehäuse nicht berührt */
+.btnlabel { position: absolute; z-index: 3; top: calc(var(--w) * .76px); pointer-events: none; font-size: 1rem; line-height: 1.375;
+            background: var(--soft); border-radius: .5rem; padding: 0 .25rem; }
+.btnlabel.l1 { right: calc(var(--w) * 1px); text-align: right; }
+.btnlabel.l3 { left: calc(var(--w) * 1px); text-align: left; }
 .ring {
-  position: absolute; inset: -15px; border-radius: 50%; padding: 7px; pointer-events: none; opacity: 0;
+  position: absolute; z-index: 2; inset: calc(var(--w) * -.1px); border-radius: 50%; padding: 6px; pointer-events: none; opacity: 0;
   background: conic-gradient(var(--danger) calc(var(--p) * 1%), transparent 0);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude;
@@ -161,12 +170,8 @@ input[aria-invalid="true"] { border-color: var(--danger); border-width: 3px; }
 .watch.holding .ring { opacity: 1; animation: fill .95s linear .25s forwards; }
 @keyframes fill { to { --p: 100; } }
 
-/* Vibration: Uhr wackelt im Rhythmus. Die Zickzack-Linien bleiben ruhig stehen (kein Blitzen, WCAG 2.3.1) */
-.zz { position: absolute; top: 18%; width: 36px; height: 64%; opacity: 0; pointer-events: none; }
-.zz.l { left: -46px; } .zz.r { display: none; }
-.zz polyline { fill: none; stroke: var(--zz); stroke-width: 10; }
-.watch.vibrating .zz { opacity: 1; }
-.watch.vib .case { animation: buzz .09s linear infinite; }
+/* Vibration: Uhr wackelt im Rhythmus, dazu die Kreise hinter der Uhr */
+.watch.vib .body { animation: buzz .09s linear infinite; }
 @keyframes buzz { 25% { transform: translate(-2px,1px) rotate(-.6deg); } 50% { transform: translate(2px,-1px) rotate(.6deg); } 75% { transform: translate(-1px,-1px) rotate(-.3deg); } }
 .vibro { border-left: .375rem solid var(--ctl); padding-left: .75rem; }
 .vibro.on { border-color: var(--zz); }
@@ -268,11 +273,7 @@ svg.map { width: 100%; max-height: 60rem; font-family: var(--font); }
 @media (max-width: 34em) {
   .top { padding: 1rem; }
   .card { padding: .875rem; }
-  .watchrow { padding: .5rem 0 3.75rem 1.75rem; }
-  .watch { --w: 200; }
-  .zz.l { left: -36px; width: 26px; }
-  .btnlabels { left: 0; width: 100%; }
-  .btnlabels .l1 { top: 0; left: 103%; } .btnlabels .l3 { top: 108%; bottom: auto; left: 10%; width: 15rem; }
+  .stage { margin: 0 -.875rem; }
   .log li { grid-template-columns: 3.25rem minmax(0, 1fr); } .log li span:last-child { grid-column: 1 / -1; }
   .btn.err { min-width: 0; }
   /* Karte bleibt lesbar und lässt sich seitlich schieben (zweidimensionale Inhalte sind von Reflow ausgenommen) */
@@ -280,11 +281,11 @@ svg.map { width: 100%; max-height: 60rem; font-family: var(--font); }
   svg.map, :root[data-size="150"] svg.map { width: 46rem; max-width: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .watch.vib .case { animation: none; }
+  .watch.vib .body { animation: none; }
   .vibbars b { display: none; }
 }
 @media (prefers-contrast: more) { :root { --line: var(--ctl); } }
 @media (forced-colors: active) {
-  .face, .route, .st, .train circle.body, .lb, .endlb rect, .sidebtn, .vibbars i, .zz polyline { forced-color-adjust: none; }
+  .face, .route, .st, .train circle.body, .lb, .endlb rect, .sidebtn, .vibbars i { forced-color-adjust: none; }
   .btn.primary, .btn[aria-pressed="true"] { border: 3px solid ButtonText; }
 }

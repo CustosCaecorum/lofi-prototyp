@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=16">
+  <link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
   <a class="skip" href="#inhalt">Zum Inhalt springen</a>
@@ -46,18 +46,19 @@
           <h2 id="hWatch">Smartwatch</h2>
           <p class="bridgestatus" id="bridgeStatus" role="status">Uhr: nicht verbunden</p>
         </div>
-        <div class="watchrow">
+        <div class="stage" id="stage">
+          <!-- Vibration: pro Impuls läuft ein Kreis von der Uhr nach außen -->
+          <div class="rings" id="rings" aria-hidden="true"></div>
           <div class="watch" id="watch">
-            <svg class="zz l" viewBox="0 0 58 180" aria-hidden="true"><polyline points="34,6 10,40 44,70 12,104 46,136 20,174"/></svg>
-            <svg class="zz r" viewBox="0 0 58 180" aria-hidden="true"><polyline points="34,6 10,40 44,70 12,104 46,136 20,174"/></svg>
+            <div class="body">
+              <div class="bezel"></div>
+              <div class="case"><div class="screen" id="screen" role="img" aria-label="Uhr-Display"></div></div>
+            </div>
             <div class="ring"></div>
-            <div class="case"><div class="screen" id="screen" role="img" aria-label="Uhr-Display"></div></div>
             <button class="sidebtn b1" id="btnInfo" type="button" aria-label="Info" aria-describedby="sosNote"></button>
             <button class="sidebtn b3" id="btnMic" type="button" aria-label="Spracheingabe" aria-describedby="micNote sosNote"></button>
-            <div class="btnlabels">
-              <span class="l1" aria-hidden="true">Info</span>
-              <span class="l3"><span aria-hidden="true">Spracheingabe</span><small id="micNote">halten und sprechen<span class="sr">. Mit der Tastatur: Enter startet, nochmal Enter beendet.</span></small></span>
-            </div>
+            <span class="btnlabel l1" aria-hidden="true">Info</span>
+            <span class="btnlabel l3"><span aria-hidden="true">Sprechen<br>halten</span><small id="micNote" class="sr">Halten und sprechen. Mit der Tastatur: Enter startet, nochmal Enter beendet.</small></span>
           </div>
         </div>
 
@@ -67,8 +68,8 @@
         </div>
 
         <div class="sosrow">
-          <p class="sosnote" id="sosNote"><strong>Notfall:</strong> beide Uhr-Tasten gedrückt halten<span class="mouse"> (Maus: Shift + Taste halten)</span> oder hier auslösen:</p>
-          <button class="btn danger" id="sosBtn" type="button">Notfall auslösen</button>
+          <p class="sosnote" id="sosNote"><strong>Notfall:</strong> beide Uhr-Tasten gedrückt halten<span class="mouse"> (Maus: Shift + Taste halten)</span> oder hier gedrückt halten:</p>
+          <button class="btn danger" id="sosBtn" type="button">Notfall halten</button>
         </div>
       </section>
 
@@ -152,6 +153,6 @@
   <script src="assets/tts/piper_phonemize.js"></script>
   <script src="assets/tts/thorsten.js"></script>
   <script src="netz.js?v=16"></script>
-  <script src="app.js?v=16"></script>
+  <script src="app.js?v=17"></script>
 </body>
 </html>
