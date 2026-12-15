@@ -106,6 +106,10 @@ async function handleApi(url, res) {
         if (!mvg.isStationId(from) || !mvg.isStationId(to)) return sendApi(res, 400, { error: 'from=de:… und to=de:… angeben' });
         return sendApi(res, 200, { routes: await mvg.trip(from, to) });
       }
+      case '/api/assistant/status': {   // Läuft Ollama mit dem Modell? (für die Anzeige im Simulator)
+        try { return sendApi(res, 200, await assistent.status()); }
+        catch (err) { return sendApi(res, 200, { ok: false, model: assistent.MODEL, error: 'Ollama läuft nicht' }); }
+      }
       case '/api/assistant': {   // KI-Assistent (lokal, Ollama): ?text=…&ctx=…
         const text = (q.get('text') || '').trim(), ctx = q.get('ctx') || '';
         if (!text || text.length > 300 || ctx.length > 3000) return sendApi(res, 400, { error: 'text (bis 300 Zeichen) und ctx angeben' });
@@ -288,6 +292,11 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`Simulator:  http://localhost:${PORT}`);
   console.log(`Mac im WLAN: ${ips.join(', ') || '(kein WLAN gefunden)'}`);
   console.log('\nJetzt die App "Begleiter" auf der Uhr öffnen – sie findet den Mac von selbst.');
+  assistent.status().then(
+    (st) => console.log(st.ok ? `🤖 KI-Assistent bereit (Ollama, ${st.model}).`
+      : `🤖 KI-Assistent: Modell ${st.model} fehlt. Im Terminal einmal ausführen:  ollama pull ${st.model}`),
+    () => console.log('🤖 KI-Assistent aus (Ollama läuft nicht). Optional: https://ollama.com/download installieren, '
+      + `dann einmal  ollama pull ${assistent.MODEL}  und den Simulator neu starten. Ohne KI gehen Schlüsselwörter trotzdem.`));
   console.log('Zum Beenden dieses Fenster schließen (oder Ctrl+C).\n');
   checkMvg();
 });

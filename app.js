@@ -830,6 +830,17 @@ function actOn(r) {
       return say("Das weiß ich leider nicht. Frag mich nach deiner Fahrt oder sag mir eine Haltestelle.");
   }
 }
+// Anzeige unter dem Plan: KI aktiv (lokal) oder nur Schlüsselwörter, mit Link zur Anleitung
+const ASSIST_HELP = "https://github.com/CustosCaecorum/lofi-prototyp#ki-assistent-lokal-ollama";
+async function checkAssistant() {
+  let st = null;
+  try { st = await api("/api/assistant/status", 3000); } catch (e) {}
+  $("assistStatus").innerHTML = st && st.ok ? "KI-Assistent: aktiv (lokal, " + esc(st.model) + ")."
+    : `KI-Assistent: nur Schlüsselwörter (Notfall, Abbrechen, Orte). Mit KI auf dem eigenen Mac: `
+      + `<a href="https://ollama.com/download" target="_blank" rel="noopener">Ollama</a> installieren, `
+      + `<a href="${ASSIST_HELP}" target="_blank" rel="noopener">Anleitung</a>.`;
+}
+setTimeout(checkAssistant, 0);   // erst nach dem Laden (API steht weiter unten)
 // Fahrt per Sprache abbrechen: Ziel löschen, die Person bleibt, wo sie ist (anders als der Knopf „Abbrechen“)
 function cancelTrip() {
   if (S.dest == null) return say("Du hast gerade kein Ziel.");
