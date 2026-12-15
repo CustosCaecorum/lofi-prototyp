@@ -15,10 +15,10 @@ Alternativ: `npm start`.
 
 ## Online (GitHub Pages)
 
-- Aktuelle Version (`main`): https://custoscaecorum.github.io/lofi-prototyp/
-- Alte Feedback-Version (Branch `feedback-version`): https://custoscaecorum.github.io/lofi-prototyp/feedback/
+- Alte Feedback-Version (Branch `feedback-version`): https://custoscaecorum.github.io/lofi-prototyp/
+- Aktuelle Version (`main`): https://custoscaecorum.github.io/lofi-prototyp/neu/
 
-Beide kommen aus dem Branch `pages`: der Inhalt von `main`, darin der Ordner `feedback/` mit `feedback-version`
+Beide kommen aus dem Branch `pages`: der Inhalt von `feedback-version`, darin der Ordner `neu/` mit `main`
 (einmalig: Settings → Pages → Branch `pages`, Ordner `/ (root)`). Nach Änderungen an `main` neu bauen und hochladen:
 Doppelklick auf `uhr/Pages-aktualisieren.command`.
 Online läuft nur der Demo-Modus; Live-Daten, echtes Handy und echte Uhr brauchen die Bridge auf dem Mac.
