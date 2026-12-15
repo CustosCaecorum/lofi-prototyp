@@ -1,7 +1,7 @@
 # Hinweis für Claude (und alle, die mergen)
 
-Stand 15.12.2026, von Luca. Der Branch `mvg-live-daten` ist in `main` gemergt. Laurins Branch
-`feedback-version` (neue Vibrationen, reduzierte Oberfläche) wird danach noch eingearbeitet.
+Stand 15.12.2026, von Luca. `mvg-live-daten` und Laurins `feedback-version` (neue Vibrationen, reduzierte
+Oberfläche, Smartphone-Modus) sind in `main` gemergt. Die Regeln unten gelten weiter für alle künftigen Merges.
 
 ## Was sich durch Laurins Version ändern darf
 
@@ -15,7 +15,7 @@ Stand 15.12.2026, von Luca. Der Branch `mvg-live-daten` ist in `main` gemergt. L
 Beim Mergen nichts davon löschen. Wenn die Feedback-Version etwas nicht zeigen soll, dann ausblenden (`hidden`,
 CSS), aber den Code drin lassen.
 
-1. **Verbindung zur echten Uhr:** `uhr/bridge.js` (WebSocket auf Port 3000, `/ws?role=watch` und `role=wizard`,
+1. **Verbindung zur echten Uhr:** `uhr/bridge.js` (WebSocket auf Port 3000, `/ws?role=watch`, `role=simulator` und `role=phone`,
    UDP-Beacon auf Port 47800) und der Code in `app.js`, der sich mit der Bridge verbindet. Laurins Commit
    „Removed Bridge to physical watch“ darf das in `main` **nicht** entfernen.
 2. **Uhr-Protokoll bleibt gleich:** `vibrate`, `speak`, `screen{face,line,num,mode}`. Die Uhr meldet die Tasten
@@ -48,7 +48,10 @@ CSS), aber den Code drin lassen.
    - `uhr/Uhr-installieren.command` mit dem Umweg über `uhr/uhr-weiterleitung.py`, falls macOS adb im WLAN blockiert.
    - `uhr/Simulator-starten.command`.
    - `uhr/ANLEITUNG.md`.
-10. **Benennung:** In sichtbaren Texten nie „Wizard of Oz“, „WoZ“ oder „Wizard“. Die Uhr-App heißt „Begleiter“.
+10. **KI-Assistent:** `uhr/assistent.js`, Pfad `/api/assistant` in der Bridge und in `app.js` `handleSpoken`,
+    `askAssistant`, `quickAnswer`, `findOrt`/`ORTE`, `ruleIntent`/`KEYWORDS` (laufen auch online ohne KI), `cancelTrip`, `assistContext`. Regel: Die KI erkennt nur die Absicht, ihre freien Antworten werden nicht vorgelesen, Fakten kommen
+    aus dem Simulator, sie löst nie selbst einen Notruf aus.
+11. **Benennung:** In sichtbaren Texten nie „Wizard of Oz“, „WoZ“ oder „Wizard“. Die Uhr-App heißt „Begleiter“.
 
 ## Vorgehen beim Mergen von `feedback-version`
 

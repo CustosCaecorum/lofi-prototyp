@@ -92,6 +92,27 @@ Rechts neben „Tempo“ steht der Schalter **Daten: Demo / Live (MVG)**. Live f
 - **Im Terminal testen:** `node uhr/mvg.js Marienplatz` (Abfahrten), `node uhr/positionen.js` (geschätzte Züge).
 - **Netz neu erzeugen** (wenn sich Linien ändern): `node uhr/netz-erzeugen.js` schreibt `netz.js` neu und prüft die Reihenfolge gegen echte Fahrten.
 
+## KI-Assistent (lokal, Ollama)
+
+Mit der Spracheingabe kann man mehr sagen als nur eine Haltestelle. Ablauf:
+
+- **Nur eine Haltestelle** („Olympiazentrum“, „Hauptbahnhof bitte“): wie bisher sofort als Ziel, ohne KI.
+- **Häufige Fragen** beantwortet der Simulator selbst, genau und ohne KI: „Muss ich umsteigen?“, „Wie viele Stationen noch?“, „Wo bin ich?“.
+- **Bekannte Orte** werden fest zugeordnet: Allianz Arena → Fröttmaning, Olympiapark → Olympiazentrum, Englischer Garten → Universität, Zoo → Thalkirchen, Deutsches Museum → Fraunhoferstraße, Wiesn → Theresienwiese usw. (Liste `ORTE` in `app.js`).
+- **Schlüsselwörter** (auch online, ohne KI): Notfall („gestürzt“, „Hilfe“, „mir geht es nicht gut“, „schwindelig“ …), Abbrechen („abbrechen“, „stopp“, „beenden“ …), Info („wann kommt“, „Gleis“, „nächste Bahn“ …). Liste `KEYWORDS` in `app.js`.
+- **Alles andere** geht an eine lokale KI (Ollama, Modell `qwen3.5:4b`, ca. 2–4 s). Sie erkennt nur die Absicht:
+  - Ziel: nur, wenn die Haltestelle wirklich genannt wurde.
+  - Info: wie die Info-Taste.
+  - Abbrechen: Ziel löschen, die Person bleibt, wo sie ist.
+  - Notfall: „Ich bin gestürzt“, „Mir geht es nicht gut“. Die Uhr erklärt, wie man den Notruf auslöst (beide Tasten halten bzw. Glocke halten); die KI löst ihn nie selbst aus.
+  - Sonstige Fragen: „Das weiß ich leider nicht.“ Freie Antworten der KI werden nicht vorgelesen, weil das kleine Modell Fakten erfindet (getestet: „Die U-Bahn ist rollstuhlgerecht“). Nur Rückfragen („Wohin möchtest du?“) kommen von der KI.
+  Zeiten, Gleise und Wege kommen immer aus dem Simulator, die KI erfindet nichts. Solange sie nachdenkt, zeigt die Uhr das Ohr.
+- **Ohne Ollama** (oder online auf GitHub Pages): Haltestellen, Orte, Schlüsselwörter und häufige Fragen gehen trotzdem; andere Fragen → „Das weiß ich leider nicht.“
+
+Einrichten: Ollama-App installieren (läuft dann im Hintergrund), Modell einmalig laden: `ollama pull qwen3.5:4b`.
+Test im Terminal: `node uhr/assistent.js "Ich will zur Allianz Arena"`. Anderes Modell: `OLLAMA_MODEL=… node bridge.js`.
+Auch Text im Zielfeld geht diesen Weg (gut zum Testen).
+
 ## Barrierefreiheit (Präsentationsversion)
 
 Ziel ist WCAG 2.2 Stufe AA (Grundlage für EN 301 549 / BITV). Umgesetzt:
@@ -166,6 +187,6 @@ Halten und Sprechen wie im Simulator sowie Notfall mit beiden Tasten brauchen ei
 - `style.css` – Gestaltung
 - `app.js` – Simulation und Logik (Zeiten und Takt oben in der Datei einstellbar)
 - `netz.js` – U-Bahn-Netz U1–U8 (Haltestellen, Farben, Fahrzeiten), aus MVG-Daten erzeugt
-- `uhr/` – alles für die echte Uhr (siehe oben)
+- `uhr/` – alles für die echte Uhr (siehe oben), dazu `uhr/assistent.js` (KI-Assistent über Ollama)
 
 Im Demo-Modus sind die Fahrzeiten zwischen den Haltestellen echt (aus MVG-Fahrten, `netz.js`); Takt (5 Minuten, U7/U8 20 Minuten) und Gleise sind Beispieldaten. Tempo 1× ist Echtzeit, 20× (Voreinstellung) macht aus einer Minute Fahrt 3 Sekunden.
