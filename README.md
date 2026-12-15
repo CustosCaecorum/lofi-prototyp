@@ -110,7 +110,7 @@ Mit der Spracheingabe kann man mehr sagen als nur eine Haltestelle. Ablauf:
 - **Schlüsselwörter** (auch online, ohne KI): Notfall („gestürzt“, „Hilfe“, „mir geht es nicht gut“, „schwindelig“ …), Abbrechen („abbrechen“, „stopp“, „beenden“ …), Info („wann kommt“, „Gleis“, „nächste Bahn“ …). Liste `KEYWORDS` in `app.js`.
   - Abbrechen an der Haltestelle löscht das Ziel. In der Bahn sagt die Uhr: „Steig an der nächsten Haltestelle aus“ und führt dorthin.
 - **Unsicher gehörte Haltestelle** (z. B. „Fröhlich Manning“): Die Uhr fragt „Meinst du Fröttmaning? Sag Ja oder Nein.“
-  Kurzformen gehen auch: OEZ, Hbf, Forschungszentrum Garching (Liste `ALIAS` in `app.js`).
+  Kurzformen gehen auch: OEZ (auch „ÖZ“, „O E Z“), Hbf, Forschungszentrum Garching (Liste `ALIAS` in `app.js`).
 - **Alles andere** geht an eine lokale KI (Ollama, Modell `qwen3.5:4b`, ca. 2–4 s). Sie erkennt nur die Absicht:
   - Ziel: nur, wenn die Haltestelle wirklich genannt wurde.
   - Info: wie die Info-Taste.

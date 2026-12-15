@@ -64,7 +64,7 @@ function serveWatch(name, res, dir = 'watch') {
   if (!/^[a-z0-9-]+\.svg$/.test(name)) return false;
   fs.readFile(path.join(SIM_DIR, 'assets', dir, name), (err, data) => {
     if (err) { res.writeHead(404).end('Not found'); return; }
-    res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }).end(data);
+    res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'max-age=86400' }).end(data);   // Version steht in ?v=; no-store liess die Icons beim Neuzeichnen verschwinden
   });
   return true;
 }
