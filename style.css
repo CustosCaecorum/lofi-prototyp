@@ -297,8 +297,7 @@ svg.map { width: 100%; max-height: 60rem; font-family: var(--font); }
   .btn.primary, .btn[aria-pressed="true"] { border: 3px solid ButtonText; }
 }
 
-/* ---------- Smartphone ----------
-   Figma-Screens „UI Handy“ (402 × 874), auf die Displayhöhe --ph skaliert. Umriss wie die Uhr. */
+/* ---------- Smartphone im Simulator (Rahmen); die Screens selbst stehen in handy-screens.css ---------- */
 .stage.phone-mode { height: calc(var(--ph, 560) * 1px + 3rem); }
 .phone { --ph: 560; --kp: calc(var(--ph) / 874); position: relative; z-index: 1;
          width: calc(var(--ph) * 402 / 874 * 1px); height: calc(var(--ph) * 1px); color: var(--fg); }
@@ -308,33 +307,4 @@ svg.map { width: 100%; max-height: 60rem; font-family: var(--font); }
 .phone .ring { inset: -24px; border-radius: 56px; }
 .phone.holding .ring { opacity: 1; animation: fill .95s linear .25s forwards; }
 .phone.vib .pbody { animation: buzz .09s linear infinite; }
-.pface { position: absolute; left: 0; top: 0; width: 402px; height: 874px; transform-origin: 0 0; transform: scale(var(--kp));
-         background: #FCFBF7; color: #fff; font-family: var(--font-watch); font-weight: 700; }
-.pface .t { position: absolute; left: 0; width: 402px; text-align: center; line-height: 1; white-space: nowrap; }
-.pface img { position: absolute; display: block; max-width: none; }
-.pface .ic { left: 50%; transform: translateX(-50%); }
-/* Knöpfe auf dem Display: Info oben, Sprechen unten (Kreis mit weißem Ring), Glocke = Notfall */
-.pbtn { position: absolute; left: 50%; transform: translateX(-50%); border: 0; padding: 0; border-radius: 50%; cursor: pointer; touch-action: none; }
-.pbtn img { left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; }
-.pbtn.top, .pbtn.bottom { width: 248px; height: 248px; background: #fff; }
-.pbtn.top { top: 15px; } .pbtn.bottom { top: 607px; }
-.pbtn.top::before, .pbtn.bottom::before { content: ""; position: absolute; inset: 29px; border-radius: 50%; background: var(--c); }
-.pbtn.top img { height: 106px; } .pbtn.bottom img { height: 118px; }
-.pbtn.down { background: var(--c); }   /* gedrückt: ausgefüllt, ohne weißen Ring */
-.pbtn.big { width: 271px; height: 271px; background: var(--c); }
-.pbtn.big.info { top: 234px; } .pbtn.big.mic { top: 532px; }
-.pbtn.big.info img { height: 152px; } .pbtn.big.mic img { height: 168px; }
-.pbtn.big.down { filter: brightness(.85); }
-.pbtn.bell { top: 71px; width: 127px; height: 127px; background: #E31818; }
-.pbtn.bell img { width: 78px; }
-.pbtn.bell.holding { box-shadow: 0 0 0 14px rgba(227, 24, 24, .35); }
-.pbtn:focus-visible { outline: 8px solid var(--focus); outline-offset: 8px; }
-.pface .cancel { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; cursor: pointer; }
-/* NFC-Info: violette Balken, dazwischen die Linien der Haltestelle */
-.pface.nfc::before, .pface.nfc::after { content: ""; position: absolute; left: 0; width: 402px; height: 125px; background: #A619F1; }
-.pface.nfc::before { top: 0; } .pface.nfc::after { bottom: 0; }
-/* höchstens 4 Kacheln, immer mittig: 1 = Mitte, 2 = nebeneinander, 3 = zwei oben und eine mittig darunter, 4 = 2 × 2 */
-.pface .tiles { position: absolute; left: 0; top: 125px; width: 402px; height: 624px; box-sizing: border-box; padding: 20px;
-                display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 20px; }
-.pface .tile { width: 171px; height: 164px; display: flex; align-items: center; justify-content: center; font-size: 112px; line-height: 1; }
 @media (prefers-reduced-motion: reduce) { .phone.vib .pbody { animation: none; } }

@@ -9,7 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=20">
+  <link rel="stylesheet" href="handy-screens.css?v=1">
+  <link rel="stylesheet" href="style.css?v=21">
 </head>
 <body>
   <a class="skip" href="#inhalt">Zum Inhalt springen</a>
@@ -52,6 +53,7 @@
 
         <div class="nfcrow" id="nfcRow" hidden>
           <button class="btn" id="nfcBtn" type="button">Handy an den NFC-Tag halten</button>
+          <p class="bridgestatus" id="phoneStatus" role="status">Handy: nicht verbunden</p>
           <p class="help" id="nfcNote">An jeder Haltestelle: Handy an den NFC-Tag halten, dann sagt es alle Linien und Richtungen an, auch ohne Internet und GPS.</p>
         </div>
 
@@ -133,6 +135,7 @@
   <script src="assets/tts/piper_phonemize.js"></script>
   <script src="assets/tts/thorsten.js"></script>
   <script src="netz.js?v=16"></script>
-  <script src="app.js?v=22"></script>
+  <script src="handy-screens.js?v=1"></script>
+  <script src="app.js?v=23"></script>
 </body>
 </html>

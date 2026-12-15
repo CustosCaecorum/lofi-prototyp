@@ -51,6 +51,24 @@ bleibt im Browser gespeichert). Der Ablauf, die Ansagen und die Vibrationen sind
 - **Echte Uhr:** Im Smartphone-Modus schickt der Simulator nichts an die Uhr; beim Zurückschalten bekommt sie den
   aktuellen Stand wieder.
 - Grafiken: `assets/phone/` (Info, Mikrofon, Glocke, Ohr), die übrigen Symbole aus `assets/watch/`.
+- Die Screens selbst stehen in `handy-screens.js` / `handy-screens.css` und werden vom Simulator und von `handy.html` genutzt.
+
+## Test mit echtem Handy (iPhone)
+
+Die Handy-Screens laufen auf dem iPhone, Karte und Steuerung bleiben auf dem Mac.
+
+1. Auf dem Mac `uhr/Handy-Link-starten.command` doppelklicken. Es startet bei Bedarf den Simulator, lädt einmalig
+   `cloudflared` (Cloudflare-Tunnel, kostenlos, ohne Anmeldung) und kopiert einen Link wie
+   `https://….trycloudflare.com/handy` in die Zwischenablage. Mac und iPhone brauchen Internet.
+2. Link auf dem iPhone in **Safari** öffnen (nur dort gibt es Spracherkennung), „Starten“ antippen.
+   Tipp: Teilen → „Zum Home-Bildschirm“, dann läuft es ohne Adressleiste.
+3. Der Simulator schaltet von selbst auf „Smartphone“. Das iPhone zeigt den Screen, spricht die Ansagen und hört beim
+   Halten von „Sprechen“ zu; Info, Glocke (halten) und Notruf-Abbruch gehen an den Mac. NFC löst die Versuchsleitung
+   am Mac aus („Handy an den NFC-Tag halten“), oder ein NFC-Aufkleber mit dem Link `…/handy?nfc=1`.
+4. Fenster offen lassen. Jeder Start gibt einen neuen Link.
+
+Vibration: Safari auf dem iPhone kann nicht richtig vibrieren. Die Seite gibt ab iOS 18 kurze Haptik-Ticks
+(Schalter-Trick), Android-Handys vibrieren normal. Für echte Muster am iPhone braucht es eine eigene App (Xcode).
 
 ## Live-Daten (MVG)
 

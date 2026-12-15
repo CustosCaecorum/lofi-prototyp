@@ -1489,8 +1489,8 @@ function updateVibration(now) {
   if (id !== V.id) {
     const prev = V.key;
     V.id = id; V.key = key; V.start = now;
-    if (key) sendToWatch(vibrateCmd(key));
-    else if (prev && (PATTERNS[prev].loop || PATTERNS[prev].state)) sendToWatch({ cmd: "stopVibration" });
+    if (key) { sendToWatch(vibrateCmd(key)); sendToPhone(vibrateCmd(key)); }
+    else if (prev && (PATTERNS[prev].loop || PATTERNS[prev].state)) { sendToWatch({ cmd: "stopVibration" }); sendToPhone({ cmd: "stopVibration" }); }
     if (key && !PATTERNS[key].loop) { V.lastShot = key; V.lastShotUntil = now + patternMs(PATTERNS[key].pattern) + VIB_SHOW_MS; }
   }
   // Angezeigt wird die laufende Vibration, sonst noch eine Weile die letzte kurze
@@ -1552,15 +1552,21 @@ fitWatch();
 
 // ---------- Uhr-Verbindung (watch-bridge) ----------
 // Ohne laufende Bridge funktioniert der Simulator wie gehabt, nur ohne echte Uhr.
-const bridge = { ws: null, watches: 0, noTts: false };
+const bridge = { ws: null, watches: 0, phones: 0, noTts: false };
+// Echtes Handy (handy.html auf dem iPhone, über die Bridge): bekommt im Smartphone-Modus Screen, Ansagen und Vibration
+function sendToPhone(msg) {
+  if (S.device !== "phone" || !bridge.phones) return;
+  if (bridge.ws && bridge.ws.readyState === WebSocket.OPEN) bridge.ws.send(JSON.stringify({ ...msg, to: "phone" }));
+}
 function sendToWatch(msg) {
   if (S.device === "phone") return;   // Smartphone-Modus: die echte Uhr bleibt still (vorerst entweder oder)
   if (bridge.ws && bridge.ws.readyState === WebSocket.OPEN) bridge.ws.send(JSON.stringify(msg));
 }
 let watchScreen = null;   // zuletzt gesendeter Uhr-Bildschirm (wird einer neu verbundenen Uhr nachgereicht)
 function resendLoop() {
-  if (V.key && PATTERNS[V.key].loop) sendToWatch(vibrateCmd(V.key));
+  if (V.key && PATTERNS[V.key].loop) { sendToWatch(vibrateCmd(V.key)); sendToPhone(vibrateCmd(V.key)); }
   if (watchScreen) sendToWatch(watchScreen);
+  if (phoneScreen) sendToPhone(phoneScreen);
 }
 function connectBridge() {
   if (location.protocol === "https:") return;   // online (z. B. GitHub Pages) läuft keine Bridge, also gar nicht erst versuchen
@@ -1591,6 +1597,17 @@ function connectBridge() {
       else if (m.button === "mic" && m.action === "cancel") stopListening();
       else if (m.button === "sos" && m.hold) { stopListening(); if (S.sos) cancelSos(); else startSos("Beide Uhr-Tasten gehalten"); }
       else if (m.button === "sos" || m.button === "mic") micKey();
+    } else if (m.event === "phones") {
+      const before = bridge.phones;
+      bridge.phones = m.count || 0;
+      if (bridge.phones > before) {   // Handy kam dazu: Smartphone-Modus, aktuellen Stand nachreichen
+        log("System", "Handy verbunden");
+        if (S.device !== "phone") setDevice("phone");
+        lastPhoneSent = ""; renderScreen(); resendLoop();
+      } else if (bridge.phones < before) log("System", "Handy getrennt");
+      renderBridge();
+    } else if (m.event === "phone-status") {
+      phoneEvent(m);
     } else if (m.event === "watch-status" && m.status === "speech-unavailable") {
       bridge.noTts = true;                         // Uhr hat keine deutsche Stimme: ab jetzt spricht der Mac
       log("System", "Uhr kann nicht sprechen, der Mac spricht stattdessen");
@@ -1599,7 +1616,7 @@ function connectBridge() {
   };
   ws.onclose = () => {
     if (bridge.ws === ws) bridge.ws = null;
-    bridge.watches = 0; renderBridge();
+    bridge.watches = 0; bridge.phones = 0; renderBridge();
     setTimeout(connectBridge, 3000);
   };
 }
@@ -1609,6 +1626,40 @@ function renderBridge() {
   const text = on ? "Uhr: verbunden" : bridge.ws ? "Uhr: Bridge ok, keine Uhr" : "Uhr: nicht verbunden";
   if (el.textContent !== text) el.textContent = text;   // sonst liest der Screenreader alle 3 s vor
   el.classList.toggle("on", on);
+  const pe = $("phoneStatus"), pon = !!bridge.ws && bridge.phones > 0;
+  const ptext = pon ? "Handy: verbunden" : bridge.ws ? "Handy: nicht verbunden (Link mit „Handy-Link-starten“)" : "Handy: nur im Simulator (Bridge läuft nicht)";
+  if (pe.textContent !== ptext) pe.textContent = ptext;
+  pe.classList.toggle("on", pon);
+}
+// Meldungen vom echten Handy: Knöpfe, erkannter Text (die Spracherkennung läuft auf dem Handy), NFC
+function phoneEvent(m) {
+  userAction();
+  if (m.status === "hello") return log("System", "Handy: " + (m.device || "verbunden") + (m.speech === false ? " (ohne Spracherkennung)" : ""));
+  if (m.status !== "button") return;
+  const b = m.button, a = m.action;
+  log("Taste", "Handy: " + ({ info: "Info", mic: "Sprechen", bell: "Glocke", cancel: "Notruf abbrechen", nfc: "NFC-Tag" }[b] || b)
+    + (a === "down" ? " gedrückt" : a === "up" ? " losgelassen" : m.hold ? " gehalten" : ""));
+  if (b === "info") { pressInfo(); return; }
+  if (b === "nfc") { scanNfc(); return; }
+  if (b === "cancel") { if (S.sos) cancelSos(); return; }
+  if (b === "bell" && m.hold) { stopListening(); if (S.sos) cancelSos(); else startSos("Glocke am Handy gehalten"); return; }
+  if (b !== "mic") return;
+  if (a === "down") {
+    if (S.sos) return cancelSos();
+    stopListening(); S.listening = true; S.temp = null; stopSpeech();   // das Handy hört zu, nicht der Mac
+    return;
+  }
+  if (a === "cancel") { S.listening = false; return; }
+  if (a === "up") {
+    if (!S.listening) return;
+    S.listening = false;
+    if ((m.ms || 0) < TAP_MS) { pulse("warning"); return say("Zum Sprechen Taste gedrückt halten.", "Gedrückt halten", ""); }
+    const full = (m.text || "").trim(), alts = m.alts || [];
+    if (!full) { pulse("warning"); return say("Nicht verstanden. Bitte nochmal.", "Nicht verstanden", ""); }
+    const pick = [full, ...alts].find(c => findStation(c)) || full;
+    log("Eingabe", "Gesprochen (Handy): „" + full + "“");
+    setDestination(pick);
+  }
 }
 
 // ---------- Sprachausgabe ----------
@@ -1671,7 +1722,9 @@ function speak(text) {
   text = speakable(text);
   lastSpoken = text;
   speechBusyUntil = performance.now() + estimateMs(text);
-  if (bridge.ws && bridge.watches > 0 && !bridge.noTts) {
+  if (S.device === "phone" && bridge.phones > 0) {   // echtes Handy spricht selbst
+    sendToPhone({ cmd: "speak", label: "Ansage", text, lang: SPEECH.lang, rate: SPEECH.rate, pitch: SPEECH.pitch });
+  } else if (S.device === "watch" && bridge.ws && bridge.watches > 0 && !bridge.noTts) {
     sendToWatch({ cmd: "speak", label: "Ansage", text, lang: SPEECH.lang, rate: SPEECH.rate, pitch: SPEECH.pitch });
   } else speakLocal(text);
 }
@@ -1727,6 +1780,7 @@ function stopSpeech() {
   thorstenTurn++; stopThorstenAudio();
   if (canSpeakLocal) speechSynthesis.cancel();
   sendToWatch({ cmd: "stopSpeech" });
+  sendToPhone({ cmd: "stopSpeech" });
 }
 
 // ---------- Symbole fürs Uhr-Display ----------
@@ -1852,64 +1906,19 @@ function renderScreen() {
     sc.innerHTML = html;
     lastScreen = key;
   }
-  if (S.device === "phone") renderPhone(c);
+  if (S.device === "phone") renderPhone();
 }
 
 // ---------- Smartphone (Figma „UI Handy“, 402 × 874) ----------
 // Gleicher Ablauf wie die Uhr, aber Info und Sprechen sind große Knöpfe auf dem Display (oben Info, unten
 // Sprechen), auf dem Startbildschirm dazu die Glocke für den Notfall (gedrückt halten). Neu: NFC-Info an der
 // Haltestelle. Das Handy an den NFC-Tag halten, dann sagt es alle Linien und Richtungen an (auch ohne Netz).
-const PHONE_ASSET = "assets/phone/";
-const PHONE_BG = { info: "#A619F1", nfc: "#FFFFFF", aussteigen: "#252222", aussteigenFz: "#252222", notfall: "#C1121C", idle: "#FCFBF7", sprache: "#FCFBF7" };
 const devEl = () => $(S.device === "phone" ? "phone" : "watch");
 const ph = { act: null, t0: 0, timer: null, info: false };   // gedrückter Knopf; info = Antwort auf Info läuft noch
-function phoneHtml(c) {
-  const wimg = (file, cls, style = "") => `<img class="${cls}" src="${WATCH_ASSET}${file}?v=fb9" alt="" style="${style}">`;
-  const pimg = (file, style = "") => `<img src="${PHONE_ASSET}${file}?v=1" alt="" style="${style}">`;
-  const lineBg = l => !l ? "#252222" : LINES[l] && LINES[l].color2
-    ? `linear-gradient(135deg, ${LINES[l].color} 50%, ${LINES[l].color2} 50%)` : LINE_COLOR[l];
-  // Ausgefüllt (ohne weißen Ring): solange gedrückt, Sprechen solange zugehört wird, Info solange die Antwort läuft
-  if (ph.info && !speaking() && ph.act !== "info") ph.info = false;
-  const down = a => (ph.act === a || (a === "mic" && S.listening) || (a === "info" && ph.info) ? " down" : "");
-  const top = `<button type="button" class="pbtn top${down("info")}" data-act="info" style="--c:#2156DC" aria-label="Info">${pimg("icon-info.svg")}</button>`;
-  const bottom = `<button type="button" class="pbtn bottom${down("mic")}" data-act="mic" style="--c:#287F36" aria-label="Sprechen, gedrückt halten">${pimg("icon-mic.svg")}</button>`;
-  const face = (bg, inner, cls = "") => `<div class="pface ${cls}" style="background:${bg}">${inner}</div>`;
-  const txt = (t, y, size) => `<span class="t" style="top:${y}px;font-size:${size}px">${t}</span>`;
-  switch (c.face) {
-    case "idle": return face(PHONE_BG.idle,
-      `<button type="button" class="pbtn bell${ph.act === "bell" ? " holding" : ""}" data-act="bell" aria-label="Notfall, gedrückt halten">${pimg("icon-bell.svg")}</button>`
-      + `<button type="button" class="pbtn big info${down("info")}" data-act="info" style="--c:#2156DC" aria-label="Info">${pimg("icon-info.svg")}</button>`
-      + `<button type="button" class="pbtn big mic${down("mic")}" data-act="mic" style="--c:#287F36" aria-label="Sprechen, gedrückt halten">${pimg("icon-mic.svg")}</button>`);
-    case "sprache": return face(PHONE_BG.sprache,   // beim Halten verschwinden die oberen Knöpfe
-      `<button type="button" class="pbtn big mic down" data-act="mic" style="--c:#287F36" aria-label="Spracheingabe läuft, loslassen zum Beenden">${pimg("icon-mic.svg")}</button>`);
-    // Ohr: Das Handy spricht gerade, also keine Knöpfe (wie in Figma)
-    case "info": return face(PHONE_BG.info, pimg("icon-ear.svg", "left:99px;top:288px;width:204px;height:298px"));
-    case "einsteigen": return face(lineBg(c.line),
-      top + wimg("icon-einsteigen.svg", "ic", "top:295px;width:161px;height:144px") + txt(c.line || "", 440, 170) + bottom);
-    case "umsteigenFz": return face(lineBg(c.line), top
-      + `<div style="position:absolute;left:0;top:286px;width:402px;display:flex;justify-content:center;align-items:center;gap:18px">`
-      + wimg("icon-umsteigen.svg", "", "position:static;width:99px;height:88px") + `<span style="font-size:116px;line-height:1">${c.num}</span></div>`
-      + txt(c.line || "", 432, 170) + bottom);
-    case "umsteigenHst": return face(lineBg(c.line),
-      top + wimg("icon-umsteigen.svg", "ic", "top:279px;width:232px;height:207px") + txt(c.line || "", 488, 100) + bottom);
-    case "aussteigenFz": return face(PHONE_BG.aussteigenFz,
-      top + wimg("icon-aussteigen.svg", "ic", "top:272px;width:177px;height:219px") + txt(c.num, 495, 100) + bottom);
-    case "aussteigen": return face(PHONE_BG.aussteigen,
-      top + wimg("icon-aussteigen.svg", "ic", "top:300px;width:214px;height:264px") + bottom);
-    case "notfall": return face(PHONE_BG.notfall,
-      wimg("icon-notfall.svg", "ic", "top:220px;width:202px;height:160px") + txt("SOS", 420, 150)
-      + `<button type="button" class="cancel" data-act="cancel" aria-label="Notruf abbrechen"></button>`);
-    case "nfc": {
-      const ls = nfcTiles(c.station);
-      const tiles = ls.map(l => `<span class="tile" style="background:${lineBg(l)}">${l}</span>`).join("");
-      return face(PHONE_BG.nfc, `<div class="tiles">${tiles}</div>`, "nfc");
-    }
-  }
-  return face(PHONE_BG.idle, "");
-}
-let lastPhone = "";
-function renderPhone(c) {
-  // Sprechen während der Fahrt: Screen bleibt, nur der Knopf ist ausgefüllt. Den Sprech-Screen gibt es nur am Start.
+// Bildschirm fürs Handy: wie screenContent(), aber Sprechen während der Fahrt behält den Screen
+// (den Sprech-Screen gibt es nur am Start), NFC mit den Linien-Kacheln
+function phoneContent() {
+  let c = screenContent();
   if (c.face === "sprache") {
     const l = S.listening, t = S.temp;
     S.listening = false; S.temp = null;
@@ -1917,13 +1926,29 @@ function renderPhone(c) {
     S.listening = l; S.temp = t;
     if (base.face !== "idle") c = base;
   }
+  if (c.face === "nfc") c = { ...c, lines: nfcTiles(c.station) };
+  return c;
+}
+function phoneHtml(c) {
+  // Ausgefüllt (ohne weißen Ring): solange gedrückt, Sprechen solange zugehört wird, Info solange die Antwort läuft
+  if (ph.info && !speaking() && ph.act !== "info") ph.info = false;
+  return phoneFaceHtml(c, { info: ph.act === "info" || ph.info, mic: ph.act === "mic" || S.listening, bell: ph.act === "bell" });
+}
+let lastPhone = "";
+let phoneScreen = null, lastPhoneSent = "";   // zuletzt ans echte Handy geschickter Bildschirm
+function renderPhone() {
+  const c = phoneContent();
+  // echtes Handy (handy.html über die Bridge): bekommt denselben Bildschirm
+  phoneScreen = { cmd: "screen", label: "Handy-Display", face: c.face, line: c.line || "", num: c.num != null ? c.num : null, mode: c.mode || "", lines: c.lines || [] };
+  const sent = JSON.stringify(phoneScreen);
+  if (sent !== lastPhoneSent) { lastPhoneSent = sent; sendToPhone(phoneScreen); }
   const html = phoneHtml(c);
   if (html === lastPhone) return;
   lastPhone = html;
   const sc = $("pscreen"), had = sc.contains(document.activeElement) && document.activeElement.dataset.act;
   sc.innerHTML = html;
   const num = c.num != null ? ", noch " + c.num + (c.num === 1 ? " Station" : " Stationen") : "";
-  sc.setAttribute("aria-label", "Smartphone: " + (c.face === "nfc" ? "NFC-Info " + c.station + ", Linien " + nfcLines(c.station).join(", ")
+  sc.setAttribute("aria-label", "Smartphone: " + (c.face === "nfc" ? "NFC-Info " + c.station + ", Linien " + c.lines.join(", ")
     : FACE_LABEL[c.face].replace(/^Bereit: .*/, "Bereit") + (c.line ? " " + c.line : "") + num));
   if (had) { const b = sc.querySelector(`[data-act="${had}"]`); if (b) b.focus(); }   // Fokus bleibt beim Neuzeichnen
 }

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Begleiter">
+  <meta name="theme-color" content="#000000">
+  <title>Begleiter</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="handy-screens.css?v=1">
+  <style>
+    /* Das Handy zeigt nur den Screen, so groß wie möglich. Gesteuert wird vom Mac (Simulator mit Karte). */
+    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; overscroll-behavior: none;
+                 -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+    #screen { position: fixed; left: 50%; top: 50%; width: 402px; height: 874px; transform-origin: 0 0; overflow: hidden; touch-action: none; }
+    #screen .pface { --kp: 1; transform: none; }
+    .overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+               background: rgba(0, 0, 0, .88); color: #fff; font: 400 18px/1.4 -apple-system, "Helvetica Neue", Arial, sans-serif; text-align: center; padding: 32px; }
+    .overlay[hidden] { display: none; }
+    .overlay strong { font-size: 28px; font-weight: 600; }
+    .overlay button { font: inherit; font-weight: 600; font-size: 20px; border: 0; border-radius: 999px; padding: 16px 32px; background: #fff; color: #000; }
+    .status { position: fixed; left: 0; right: 0; bottom: 0; padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+              background: #B3141F; color: #fff; font: 600 15px/1.3 -apple-system, Arial, sans-serif; text-align: center; }
+    .status[hidden] { display: none; }
+    /* Haptik-Trick für Safari auf dem iPhone (iOS 18): ein Schalter-Häkchen gibt beim Umschalten einen kurzen Tick */
+    #hap { position: fixed; left: -100px; top: -100px; opacity: 0; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <div id="screen" role="group" aria-label="Begleiter"></div>
+  <div class="overlay" id="start">
+    <strong>Begleiter</strong>
+    <p>Einmal antippen, damit das Handy sprechen und vibrieren darf.</p>
+    <button type="button" id="go">Starten</button>
+  </div>
+  <p class="status" id="status" role="status" hidden>Keine Verbindung zum Mac …</p>
+  <label id="hap" aria-hidden="true"><input type="checkbox" switch id="hapBox" tabindex="-1"></label>
+  <script src="netz.js?v=16"></script>
+  <script src="handy-screens.js?v=1"></script>
+  <script src="handy.js?v=1"></script>
+</body>
+</html>

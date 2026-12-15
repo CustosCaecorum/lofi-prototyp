@@ -4,11 +4,13 @@
 //  - liefert den Simulator aus:        http://localhost:3000
 //  - WebSocket /ws?role=simulator ← der Simulator im Browser
 //  - WebSocket /ws?role=watch   ← die Wear-OS-App auf der Uhr
+//  - WebSocket /ws?role=phone   ← das Handy (handy.html im Browser des iPhones, über „Handy-Link-starten“)
 //  - /api/…                     ← MVG-Live-Daten für den Simulator (über mvg.js, mit Cache)
 //  - ruft alle 2 s per UDP ins WLAN "ich bin hier" (Port 47800),
 //    damit die Uhr den Mac von selbst findet
 //
-//  Befehle vom Simulator gehen an alle Uhren, Meldungen der Uhr an alle Simulatoren.
+//  Befehle vom Simulator gehen an alle Uhren (mit to:"phone" an alle Handys), Meldungen von Uhr und Handy
+//  an alle Simulatoren.
 //  Start: Doppelklick auf "Simulator-starten.command" (oder: node bridge.js)
 // =====================================================================
 const http = require('http');
@@ -31,6 +33,11 @@ const FILES = {
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/netz.js': ['netz.js', 'text/javascript; charset=utf-8'],
+  '/handy': ['handy.html', 'text/html; charset=utf-8'],
+  '/handy.html': ['handy.html', 'text/html; charset=utf-8'],
+  '/handy.js': ['handy.js', 'text/javascript; charset=utf-8'],
+  '/handy-screens.js': ['handy-screens.js', 'text/javascript; charset=utf-8'],
+  '/handy-screens.css': ['handy-screens.css', 'text/css; charset=utf-8'],
 };
 
 // Thorsten-Stimme (assets/tts/): nur Dateien mit diesen Endungen, direkt aus diesem Ordner
@@ -51,10 +58,10 @@ function serveTts(name, res) {
   return true;
 }
 
-// Grafiken fürs Uhr-Display (assets/watch/*.svg) – ohne sie bleibt die gezeichnete Uhr im Browser leer
-function serveWatch(name, res) {
+// Grafiken fürs Uhr- und Handy-Display (assets/watch/*.svg, assets/phone/*.svg)
+function serveWatch(name, res, dir = 'watch') {
   if (!/^[a-z0-9-]+\.svg$/.test(name)) return false;
-  fs.readFile(path.join(SIM_DIR, 'assets', 'watch', name), (err, data) => {
+  fs.readFile(path.join(SIM_DIR, 'assets', dir, name), (err, data) => {
     if (err) { res.writeHead(404).end('Not found'); return; }
     res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }).end(data);
   });
@@ -115,6 +122,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname.startsWith('/api/')) { handleApi(url, res); return; }
   if (url.pathname.startsWith('/assets/tts/') && serveTts(decodeURIComponent(url.pathname.slice(12)), res)) return;
   if (url.pathname.startsWith('/assets/watch/') && serveWatch(url.pathname.slice(14), res)) return;
+  if (url.pathname.startsWith('/assets/phone/') && serveWatch(url.pathname.slice(14), res, 'phone')) return;
   const entry = FILES[url.pathname];
   if (!entry) {
     res.writeHead(404).end('Not found');
@@ -132,12 +140,14 @@ const server = http.createServer((req, res) => {
 const wss = new WebSocketServer({ server, path: '/ws' });
 const watches = new Map(); // Socket → Infos aus dem "hello" der Uhr
 const simulators = new Set();
+const phones = new Map(); // Socket → Infos aus dem "hello" des Handys
 
 const time = () => new Date().toLocaleTimeString('de-DE');
 function sendJson(socket, obj) {
   if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(obj));
 }
 const watchSummary = () => ({ event: 'watches', count: watches.size, watches: [...watches.values()] });
+const phoneSummary = () => ({ event: 'phones', count: phones.size, phones: [...phones.values()] });
 function broadcastToSimulators(obj) {
   for (const w of simulators) sendJson(w, obj);
 }
@@ -174,20 +184,41 @@ wss.on('connection', (socket, req) => {
     return;
   }
 
+  if (role === 'phone') {
+    phones.set(socket, { address: who });
+    console.log(`${time()}  📱 Handy verbunden (${who})`);
+    broadcastToSimulators(phoneSummary());
+    socket.on('message', (raw) => {
+      let msg;
+      try { msg = JSON.parse(raw); } catch { return; }
+      if (msg.status === 'hello') phones.set(socket, { address: who, ...msg });
+      broadcastToSimulators({ ...msg, event: 'phone-status' });
+    });
+    socket.on('close', () => {
+      phones.delete(socket);
+      console.log(`${time()}  📱 Handy getrennt (${who})`);
+      broadcastToSimulators(phoneSummary());
+    });
+    return;
+  }
+
   // Alles andere ist ein Simulator im Browser
   simulators.add(socket);
   console.log(`${time()}  🖥  Simulator verbunden`);
   sendJson(socket, watchSummary());
+  sendJson(socket, phoneSummary());
 
   socket.on('message', (raw) => {
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
     if (!msg.cmd) return;
     let delivered = 0;
-    for (const w of watches.keys()) {
+    const targets = msg.to === 'phone' ? phones : watches;   // to:"phone" → Handys, sonst Uhren (wie bisher)
+    for (const w of targets.keys()) {
       sendJson(w, msg);
       delivered++;
     }
+    if (msg.to === 'phone') return;   // Handy-Befehle nicht einzeln mitschreiben
     const what = msg.cmd === 'speak' ? `spricht: "${msg.text}"` : msg.cmd + (msg.label ? ' ' + msg.label : '');
     console.log(`${time()}  → ${what}${delivered ? '' : '   (keine Uhr verbunden)'}`);
     sendJson(socket, { event: 'sent', cmd: msg.cmd, delivered });
