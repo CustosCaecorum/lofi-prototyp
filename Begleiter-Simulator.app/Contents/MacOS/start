@@ -1,0 +1,49 @@
+#!/bin/zsh
+# =====================================================================
+#  Begleiter-Simulator: ein Klick startet die Bridge (im Hintergrund, ohne Terminal),
+#  die KI (Ollama, falls installiert) und öffnet den Simulator in einem eigenen Fenster.
+#  Läuft er schon, fragt das Programm: öffnen oder beenden.
+# =====================================================================
+UHR="${0:A:h}/../../../uhr"
+UHR="${UHR:A}"
+PORT=3000
+URL="http://localhost:$PORT"
+LOG="$UHR/.bridge.log"
+PIDFILE="$UHR/.bridge.pid"
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+[[ -s "$HOME/.nvm/nvm.sh" ]] && ! command -v node >/dev/null && source "$HOME/.nvm/nvm.sh" >/dev/null 2>&1
+
+msg() { osascript -e "display dialog \"$1\" with title \"Begleiter-Simulator\" buttons {\"OK\"} default button 1 with icon caution" >/dev/null 2>&1; }
+running() { curl -s -m 1 "$URL/api/bridge-check" | grep -q "Unbekannter Pfad"; }
+openWindow() {
+  for app in "Google Chrome" "Microsoft Edge" "Brave Browser"; do
+    if open -Ra "$app" 2>/dev/null; then open -na "$app" --args --app="$URL" --window-size=1400,900; return; fi
+  done
+  open "$URL"   # sonst Standardbrowser (Spracheingabe geht am besten in Chrome)
+}
+
+if running; then
+  choice="$(osascript -e 'button returned of (display dialog "Der Simulator läuft schon." with title "Begleiter-Simulator" buttons {"Beenden", "Öffnen"} default button "Öffnen")' 2>/dev/null)"
+  if [[ "$choice" == "Beenden" ]]; then
+    [[ -f "$PIDFILE" ]] && kill "$(cat "$PIDFILE")" 2>/dev/null; rm -f "$PIDFILE"
+    running && msg "Der Simulator läuft in einem anderen Fenster (z. B. Terminal). Dort beenden."
+  else openWindow; fi
+  exit 0
+fi
+
+if ! command -v node >/dev/null 2>&1; then
+  msg "Node.js fehlt. Bitte von nodejs.org die LTS-Version installieren und dann nochmal öffnen."
+  open "https://nodejs.org"; exit 1
+fi
+cd "$UHR" || { msg "Ordner uhr nicht gefunden. Das Programm muss im Projektordner liegen."; exit 1; }
+if [[ ! -d node_modules/ws ]] && ! npm install --silent --no-audit --no-fund >"$LOG" 2>&1; then
+  msg "Einrichtung fehlgeschlagen. Ist der Mac mit dem Internet verbunden?"; exit 1
+fi
+# KI-Assistent: Ollama starten, falls installiert und nicht schon offen (sonst laufen nur die Schlüsselwörter)
+if ! curl -s -m 1 localhost:11434/api/version >/dev/null && open -Ra Ollama 2>/dev/null; then open -ga Ollama; sleep 2; fi
+
+PORT=$PORT nohup node bridge.js >"$LOG" 2>&1 &
+echo $! >"$PIDFILE"
+for i in {1..30}; do running && break; sleep 0.3; done
+if ! running; then msg "Der Simulator startet nicht. Details in uhr/.bridge.log"; exit 1; fi
+openWindow
