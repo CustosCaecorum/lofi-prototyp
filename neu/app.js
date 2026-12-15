@@ -318,15 +318,24 @@ function hiddenStation(q) {
   const n = norm(q), hit = n && (ALL.find(s => norm(s) === n) || ALL.find(s => norm(s).startsWith(n)));
   return hit && !served(hit) ? hit : null;
 }
-// Kurzformen und andere Reihenfolgen, wie man sie sagt
-const ALIAS = { oez: "Olympia-Einkaufszentrum", hbf: "Hauptbahnhof", forschungszentrumgarching: "Garching, Forschungszentrum",
-  forschungszentrum: "Garching, Forschungszentrum", hauptbahnhofmünchen: "Hauptbahnhof", stquirinplatz: "St.-Quirin-Platz" };
+// Kurzformen und andere Reihenfolgen, wie man sie sagt (auch wie die Spracherkennung sie schreibt: „ÖZ“, „O E Z“)
+const ALIAS = { oez: "Olympia-Einkaufszentrum", öz: "Olympia-Einkaufszentrum", öez: "Olympia-Einkaufszentrum", oz: "Olympia-Einkaufszentrum",
+  hbf: "Hauptbahnhof", forschungszentrumgarching: "Garching, Forschungszentrum", forschungszentrum: "Garching, Forschungszentrum",
+  hauptbahnhofmünchen: "Hauptbahnhof", stquirinplatz: "St.-Quirin-Platz", sanktquirinplatz: "St.-Quirin-Platz" };
+function aliasStation(q) {
+  const w = q.toLowerCase().replace(/ß/g, "ss").split(/[^a-zäöü0-9]+/).filter(Boolean);
+  let best = null;
+  for (let i = 0; i < w.length; i++) for (let k = 1; k <= 3 && i + k <= w.length; k++) {
+    const key = w.slice(i, i + k).join("");
+    if (ALIAS[key] && (!best || key.length > best.length)) best = key;
+  }
+  return best && ALIAS[best];
+}
 function findStation(q) {
   const n = norm(q), pool = stationPool();
   if (!n) return null;
-  const al = Object.keys(ALIAS).filter(a => n === a || n.includes(a) && a.length > 3 || new RegExp("\\b" + a + "\\b", "i").test(q))
-    .sort((a, b) => b.length - a.length)[0];
-  if (al && pool.includes(ALIAS[al])) return ALIAS[al];
+  const al = aliasStation(q);
+  if (al && pool.includes(al)) return al;
   return pool.find(s => norm(s) === n) || pool.find(s => norm(s).startsWith(n)) || pool.find(s => norm(s).includes(n))
     // ganzer Satz gesprochen („Ich will zum Marienplatz“): längsten Haltestellennamen im Satz nehmen
     || pool.filter(s => n.includes(norm(s))).sort((a, b) => b.length - a.length)[0] || null;
