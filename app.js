@@ -1862,13 +1862,15 @@ function renderScreen() {
 const PHONE_ASSET = "assets/phone/";
 const PHONE_BG = { info: "#A619F1", nfc: "#FFFFFF", aussteigen: "#252222", aussteigenFz: "#252222", notfall: "#C1121C", idle: "#FCFBF7", sprache: "#FCFBF7" };
 const devEl = () => $(S.device === "phone" ? "phone" : "watch");
-const ph = { act: null, t0: 0, timer: null };   // gerade gedrückter Knopf auf dem Handy
+const ph = { act: null, t0: 0, timer: null, info: false };   // gedrückter Knopf; info = Antwort auf Info läuft noch
 function phoneHtml(c) {
   const wimg = (file, cls, style = "") => `<img class="${cls}" src="${WATCH_ASSET}${file}?v=fb9" alt="" style="${style}">`;
   const pimg = (file, style = "") => `<img src="${PHONE_ASSET}${file}?v=1" alt="" style="${style}">`;
   const lineBg = l => !l ? "#252222" : LINES[l] && LINES[l].color2
     ? `linear-gradient(135deg, ${LINES[l].color} 50%, ${LINES[l].color2} 50%)` : LINE_COLOR[l];
-  const down = a => (ph.act === a ? " down" : "");
+  // Ausgefüllt (ohne weißen Ring): solange gedrückt, Sprechen solange zugehört wird, Info solange die Antwort läuft
+  if (ph.info && !speaking() && ph.act !== "info") ph.info = false;
+  const down = a => (ph.act === a || (a === "mic" && S.listening) || (a === "info" && ph.info) ? " down" : "");
   const top = `<button type="button" class="pbtn top${down("info")}" data-act="info" style="--c:#2156DC" aria-label="Info">${pimg("icon-info.svg")}</button>`;
   const bottom = `<button type="button" class="pbtn bottom${down("mic")}" data-act="mic" style="--c:#287F36" aria-label="Sprechen, gedrückt halten">${pimg("icon-mic.svg")}</button>`;
   const face = (bg, inner, cls = "") => `<div class="pface ${cls}" style="background:${bg}">${inner}</div>`;
@@ -1907,6 +1909,14 @@ function phoneHtml(c) {
 }
 let lastPhone = "";
 function renderPhone(c) {
+  // Sprechen während der Fahrt: Screen bleibt, nur der Knopf ist ausgefüllt. Den Sprech-Screen gibt es nur am Start.
+  if (c.face === "sprache") {
+    const l = S.listening, t = S.temp;
+    S.listening = false; S.temp = null;
+    const base = screenContent();
+    S.listening = l; S.temp = t;
+    if (base.face !== "idle") c = base;
+  }
   const html = phoneHtml(c);
   if (html === lastPhone) return;
   lastPhone = html;
@@ -1964,7 +1974,7 @@ function phoneUp(ok) {
   if (!a) return;
   ph.act = null; clearTimeout(ph.timer); $("phone").classList.remove("holding");
   userAction();
-  if (a === "info" && ok) pressInfo();
+  if (a === "info" && ok) { pressInfo(); ph.info = true; }
   if (a === "mic") micUp(performance.now() - ph.t0);
   renderScreen();
 }
@@ -1974,7 +1984,7 @@ $("pscreen").addEventListener("click", e => {   // Tastatur: Enter/Leertaste auf
   const b = e.target.closest("[data-act]");
   if (!b || e.detail !== 0) return;
   userAction();
-  if (b.dataset.act === "info") pressInfo();
+  if (b.dataset.act === "info") { pressInfo(); ph.info = true; }
   else if (b.dataset.act === "mic") micKey();
   else if (b.dataset.act === "cancel" && S.sos) cancelSos();
   else if (b.dataset.act === "bell") S.sos ? cancelSos() : startSos("Glocke am Handy (Tastatur)");

@@ -40,7 +40,8 @@ bleibt im Browser gespeichert). Der Ablauf, die Ansagen und die Vibrationen sind
 
 - **Screens:** nach Figma „UI Handy“ (402 × 874). Startbildschirm mit Glocke (Notfall), großem Info- und Sprechen-Knopf;
   während der Fahrt oben Info, unten Sprechen, dazwischen Linie bzw. Stationszahl in der Linienfarbe; Ohr (ohne Knöpfe) bei einer
-  Antwort; beim Sprechen nur der Mikrofon-Knopf. Gedrückte Knöpfe sind ausgefüllt (ohne weißen Ring).
+  Antwort; beim Sprechen am Start nur der Mikrofon-Knopf, während der Fahrt bleibt der Screen und nur der Knopf wird ausgefüllt
+  (ohne weißen Ring). Info bleibt ausgefüllt, solange die Antwort gesprochen wird.
 - **Bedienung:** Info antippen, Sprechen gedrückt halten, Glocke 1,2 s halten = Notfall (roter Ring ums Handy),
   im Notfall-Screen irgendwo antippen = abbrechen.
 - **NFC-Info:** An jeder Haltestelle hängt ein NFC-Tag. Knopf „Handy an den NFC-Tag halten“ unter dem Handy: kurze
