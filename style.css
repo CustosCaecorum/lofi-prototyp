@@ -222,7 +222,7 @@ button.lb:hover { border-color: var(--fg); }
 .mapzoom .btn { min-width: 2.75rem; }
 svg.map { touch-action: none; cursor: grab; }
 svg.map.dragging { cursor: grabbing; }
-.sg.off:not(.here):not(.dest) { opacity: .2; }
+.sg.off:not(.here):not(.dest) { display: none; }   /* Linienfilter: andere Haltestellen ganz weg */
 .trips { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .trips[hidden] { display: none; }
 .trips .help { margin: 0; }
@@ -261,7 +261,7 @@ svg.map { width: 100%; max-height: 60rem; font-family: var(--font); }
 
 /* Breite Fenster: Karte bleibt beim Scrollen der linken Spalte sichtbar und passt in die Höhe */
 @media (min-width: 64em) and (min-height: 45em) {
-  .mapcard { position: sticky; top: 1rem; height: calc(100vh - 7.5rem); min-height: 38rem; }
+  .mapcard { position: sticky; top: 1rem; height: calc(100vh - 2rem); min-height: 38rem; }
   .mapbox { flex: 1; min-height: 0; }
   svg.map { width: 100%; height: 100%; max-width: 100%; max-height: none; }
 }

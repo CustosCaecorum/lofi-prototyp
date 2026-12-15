@@ -9,37 +9,15 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=17">
+  <link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
   <a class="skip" href="#inhalt">Zum Inhalt springen</a>
 
-  <header class="top">
-    <div class="brand">
-      <h1>ÖPNV-Begleiter</h1>
-      <p>Eine Fahrt mit der Münchner U-Bahn, begleitet von der Smartwatch</p>
-    </div>
-    <div class="view" role="group" aria-label="Anzeige">
-      <label>Farben
-        <select id="theme">
-          <option value="auto">Automatisch</option>
-          <option value="light">Hell</option>
-          <option value="dark">Dunkel</option>
-          <option value="contrast">Hoher Kontrast</option>
-        </select>
-      </label>
-      <label>Schriftgröße
-        <select id="textSize">
-          <option value="100">Normal</option>
-          <option value="125">Groß</option>
-          <option value="150">Sehr groß</option>
-        </select>
-      </label>
-    </div>
-  </header>
 
   <main class="app" id="inhalt" tabindex="-1">
-    <!-- Linke Spalte: Uhr, Ansage, Eingabe, Einstellungen, Protokoll -->
+    <h1 class="sr">ÖPNV-Begleiter: eine Fahrt mit der Smartwatch</h1>
+    <!-- Linke Spalte: Uhr und Ansage -->
     <div class="left">
       <section class="card watchcard" aria-labelledby="hWatch">
         <div class="cardhead">
@@ -78,20 +56,7 @@
         <p class="output" id="output" role="status">Noch keine Ansage.</p>
       </section>
 
-      <details class="card">
-        <summary><h2>Ton und Stimme</h2></summary>
-        <div class="soundrow">
-          <button class="btn" id="soundBtn" type="button" aria-pressed="true">Ansagen mit Ton</button>
-          <label>Stimme <select id="voice"></select></label>
-        </div>
-        <p class="help">Mit Screenreader: Ton ausschalten, dann liest nur der Screenreader die Ansagen vor.</p>
-      </details>
 
-      <details class="card logcard">
-        <summary><h2>Protokoll</h2></summary>
-        <button class="btn" id="clearLog" type="button">Protokoll leeren</button>
-        <ul class="log" id="log" tabindex="0" aria-label="Protokoll, neueste Einträge zuerst"></ul>
-      </details>
     </div>
 
     <!-- Rechte Spalte: Steuerung und Karte -->
@@ -153,6 +118,6 @@
   <script src="assets/tts/piper_phonemize.js"></script>
   <script src="assets/tts/thorsten.js"></script>
   <script src="netz.js?v=16"></script>
-  <script src="app.js?v=17"></script>
+  <script src="app.js?v=18"></script>
 </body>
 </html>

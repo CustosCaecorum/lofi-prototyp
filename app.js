@@ -151,15 +151,16 @@ function route(from, to) {
     const k = L.plan.legs.findIndex(g => g.from === from);
     if (k >= 0) return L.plan.legs.slice(k);
   }
+  const useAt = name => linesAt(name).filter(lineOn);   // nur Linien, die der Filter zeigt
   let best = null, cost = Infinity;
-  for (const l of linesAt(from)) {
+  for (const l of useAt(from)) {
     if (idx(l, to) >= 0) {
       const g = leg(l, from, to);
       if (g.stops < cost) { cost = g.stops; best = [g]; }
     }
   }
   if (best) return best;
-  for (const la of linesAt(from)) for (const lb of linesAt(to)) {
+  for (const la of useAt(from)) for (const lb of useAt(to)) {
     if (la === lb) continue;
     for (const x of LINES[la].st) {
       if (x === from || idx(lb, x) < 0) continue;
@@ -169,13 +170,13 @@ function route(from, to) {
     }
   }
   if (best) return best;
-  for (const la of linesAt(from)) for (const x of LINES[la].st) {
+  for (const la of useAt(from)) for (const x of LINES[la].st) {
     if (x === from) continue;
-    for (const lb of linesAt(x)) {
+    for (const lb of useAt(x)) {
       if (lb === la) continue;
       for (const y of LINES[lb].st) {
         if (y === x) continue;
-        for (const lc of linesAt(to)) {
+        for (const lc of useAt(to)) {
           if (lc === lb || idx(lc, y) < 0 || y === to) continue;
           const g1 = leg(la, from, x), g2 = leg(lb, x, y), g3 = leg(lc, y, to), c = g1.stops + g2.stops + g3.stops + 4;
           if (c < cost) { cost = c; best = [g1, g2, g3]; }
@@ -250,12 +251,22 @@ const trainById = id => S.trains.find(t => t.id === id);
 const myTrain = () => (S.person.where === "train" ? trainById(S.person.train) : null);
 const nextIdx = tr => (tr.state === "dwell" ? tr.at + tr.dir : tr.next);
 function norm(s) { return s.toLowerCase().replace(/ß/g, "ss").replace(/[^a-zäöü0-9]/g, ""); }
+// Linienfilter im Netzplan: Ist er gesetzt, gibt es nur die Haltestellen und Fahrten dieser Linien
+const lineOn = l => shown.size === 0 || shown.has(l);
+const served = name => linesAt(name).some(lineOn);
+const stationPool = () => (shown.size === 0 ? ALL : ALL.filter(served));
+// Eingegebene Haltestelle gibt es, sie liegt aber auf einer ausgeblendeten Linie
+function hiddenStation(q) {
+  if (shown.size === 0) return null;
+  const n = norm(q), hit = n && (ALL.find(s => norm(s) === n) || ALL.find(s => norm(s).startsWith(n)));
+  return hit && !served(hit) ? hit : null;
+}
 function findStation(q) {
-  const n = norm(q);
+  const n = norm(q), pool = stationPool();
   if (!n) return null;
-  return ALL.find(s => norm(s) === n) || ALL.find(s => norm(s).startsWith(n)) || ALL.find(s => norm(s).includes(n))
+  return pool.find(s => norm(s) === n) || pool.find(s => norm(s).startsWith(n)) || pool.find(s => norm(s).includes(n))
     // ganzer Satz gesprochen („Ich will zum Marienplatz“): längsten Haltestellennamen im Satz nehmen
-    || ALL.filter(s => n.includes(norm(s))).sort((a, b) => b.length - a.length)[0] || null;
+    || pool.filter(s => n.includes(norm(s))).sort((a, b) => b.length - a.length)[0] || null;
 }
 function firstLeg(station) {
   if (S.dest == null || S.dest === station) return null;
@@ -703,8 +714,9 @@ $("form").addEventListener("submit", e => {
 });
 // Eingabefehler als Text am Feld, mit Vorschlag (die Uhr meldet ihn zusätzlich)
 function showDestError(q) {
-  const d = $("dest"), hit = similarStation(q);
-  $("destError").textContent = "Fehler: „" + q + "“ nicht gefunden." + (hit ? " Meintest du " + hit + "?" : " Bitte eine Haltestelle der Münchner U-Bahn eingeben.");
+  const d = $("dest"), hit = similarStation(q), off = hiddenStation(q);
+  $("destError").textContent = off ? "Fehler: " + off + " liegt nicht auf den gezeigten Linien."
+    : "Fehler: „" + q + "“ nicht gefunden." + (hit ? " Meintest du " + hit + "?" : " Bitte eine Haltestelle der Münchner U-Bahn eingeben.");
   d.setAttribute("aria-invalid", "true"); d.focus(); d.select();
 }
 function clearDestError() { $("destError").textContent = ""; $("dest").removeAttribute("aria-invalid"); }
@@ -718,7 +730,7 @@ function similarStation(q) {
     }
     return row[b.length];
   };
-  const n = norm(q), best = ALL.map(s => [dist(n, norm(s)), s]).sort((a, b) => a[0] - b[0])[0];
+  const n = norm(q), best = stationPool().map(s => [dist(n, norm(s)), s]).sort((a, b) => a[0] - b[0])[0];
   return n && best[0] <= Math.max(2, Math.floor(n.length / 3)) ? best[1] : null;
 }
 $("dest").addEventListener("input", clearDestError);
@@ -728,6 +740,7 @@ function setDestination(q) {
   const name = findStation(q);
   if (!name) {
     pulse("warning");
+    if (hiddenStation(q)) return say("Diese Haltestelle liegt nicht auf deiner Linie.", "Nicht auf der Linie", "Bitte erneut");
     return say("Haltestelle nicht gefunden.", "Nicht gefunden", "Bitte erneut");
   }
   const p = S.person, tr = myTrain();
@@ -740,7 +753,8 @@ function setDestination(q) {
       loadTrips();
       return;
     }
-    const r = route(p.station, name), f = r[0];
+    const r = route(p.station, name), f = r && r[0];
+    if (!f) { S.dest = null; pulse("warning"); return say("Keine Verbindung auf den gezeigten Linien.", "Keine Verbindung", "Bitte erneut"); }
     const dir = " " + f.line + " Richtung " + dirName(f.line, f.dir) + ", " + gleis(f.line, f.dir, p.station) + ".";
     const how = r.length > 1 ? " Umstieg in " + f.to + "." : "";
     pulse("confirm");
@@ -802,13 +816,14 @@ function stop() {
 }
 $("play").addEventListener("click", () => (S.run === "running" ? pause() : play()));
 $("stop").addEventListener("click", stop);
-$("soundBtn").addEventListener("click", toggleSpeech);
+if ($("soundBtn")) $("soundBtn").addEventListener("click", toggleSpeech);   // Ton-Knopf ist derzeit ausgeblendet, Ton bleibt an
 function renderSound() {
   const b = $("soundBtn");
+  if (!b) return;
   b.setAttribute("aria-pressed", String(S.speech));
 }
 $("speed").addEventListener("change", e => { S.speed = +e.target.value; });
-$("clearLog").addEventListener("click", () => { S.log = []; renderLog(); });
+if ($("clearLog")) $("clearLog").addEventListener("click", () => { S.log = []; renderLog(); });
 
 // ---------- Karte ----------
 const NS = "http://www.w3.org/2000/svg";
@@ -1031,8 +1046,9 @@ function commitStart() {
   if (S.run !== "stopped" || !q) { startInput.value = S.home; clearStartError(); return; }
   const name = findStation(q);
   if (!name) {
-    const hit = similarStation(q);
-    $("startError").textContent = "Fehler: Starthaltestelle „" + q + "“ nicht gefunden." + (hit ? " Meintest du " + hit + "?" : " Bitte eine Haltestelle der Münchner U-Bahn eingeben.");
+    const hit = similarStation(q), off = hiddenStation(q);
+    $("startError").textContent = off ? "Fehler: " + off + " liegt nicht auf den gezeigten Linien."
+      : "Fehler: Starthaltestelle „" + q + "“ nicht gefunden." + (hit ? " Meintest du " + hit + "?" : " Bitte eine Haltestelle der Münchner U-Bahn eingeben.");
     startInput.setAttribute("aria-invalid", "true");
     return;
   }
@@ -1051,7 +1067,7 @@ const shown = new Set();   // leer = alle Linien
 $("lineBadges").innerHTML = LINE_IDS.map(l => `<button type="button" class="lb${LINES[l].color2 ? " dual" : ""}" style="${lineVar(l)}" data-l="${l}" aria-pressed="false" aria-label="Nur ${l} zeigen">${l}</button>`).join("")
   + `<button type="button" class="btn small" id="allLines" hidden>Alle Linien</button>`;
 document.head.appendChild(Object.assign(document.createElement("style"), {
-  textContent: LINE_IDS.map(l => `.map.hide-${l} .${l}:not(.mine)`).join(",") + "{opacity:.1;pointer-events:none}"
+  textContent: LINE_IDS.map(l => `.map.hide-${l} .${l}:not(.mine)`).join(",") + "{display:none}"
 }));
 for (const name of ALL) stationG[name].dataset.lines = linesAt(name).join(" ");
 function applyFilter(fit) {
@@ -1065,7 +1081,23 @@ function applyFilter(fit) {
   $("lineBadges").classList.toggle("filtered", !all);
   $("allLines").hidden = all;
   for (const name of ALL) stationG[name].classList.toggle("off", !all && !stationG[name].dataset.lines.split(" ").some(l => shown.has(l)));
+  $("stations").innerHTML = stationPool().map(s => `<option value="${s}">`).join("");   // Vorschläge nur von gezeigten Linien
+  fitStops();
   if (fit) fitTo(all ? null : ALL.filter(n => linesAt(n).some(l => shown.has(l))));
+}
+// Vor der Fahrt: Start und Ziel müssen auf den gezeigten Linien liegen. Sonst rückt die Person an die
+// nächstgelegene Haltestelle dieser Linien, ein Ziel außerhalb wird gelöscht.
+function fitStops() {
+  if (S.run !== "stopped" || L.on) return;
+  if (!served(S.home)) {
+    const [x0, y0] = P(S.home);
+    const near = stationPool().map(n => { const [x, y] = P(n); return [Math.hypot(x - x0, y - y0), n]; }).sort((a, b) => a[0] - b[0])[0];
+    if (near) pickStation(near[1]);
+  }
+  if (S.dest != null && !served(S.dest)) {
+    log("System", "Ziel " + S.dest + " liegt nicht auf den gezeigten Linien, gelöscht");
+    S.dest = null; $("dest").value = "";
+  }
 }
 $("lineBadges").addEventListener("click", e => {
   if (e.target.id === "allLines") { shown.clear(); applyFilter(true); $("lineBadges").querySelector(".lb").focus(); return; }
@@ -1809,7 +1841,7 @@ function renderScreen() {
 }
 const esc = t => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 function renderLog() {
-  if (!$("log")) return;   // Feedback-Version: Protokoll ist ausgeblendet
+  if (!$("log")) return;   // Protokoll ist ausgeblendet (läuft weiter in S.log)
   $("log").innerHTML = S.log.map(l => `<li><span class="time">${l.time}</span><span class="type t-${l.type}">${l.type}</span><span>${esc(l.text)}</span></li>`).join("");
 }
 function renderMap() {

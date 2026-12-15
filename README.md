@@ -16,14 +16,14 @@ Alternativ: `npm start`.
 ## Bedienung
 
 - **Haltestelle wählen:** Solange die Simulation gestoppt ist, bei „Starthaltestelle“ eintippen (mit Vorschlägen, Enter übernimmt) oder auf der Karte anklicken.
-- **Linien filtern:** Die Linienschilder neben „Netzplan München“ antippen: erst nur diese Linie, weitere dazu oder weg; „Alle Linien“ zeigt wieder alles. Der Plan zoomt auf die gewählten Linien.
+- **Linien filtern:** Die Linienschilder neben „Netzplan München“ antippen: erst nur diese Linie, weitere dazu oder weg; „Alle Linien“ zeigt wieder alles. Der Plan zoomt auf die gewählten Linien. Andere Linien und ihre Haltestellen verschwinden ganz; Start, Ziel und Umstiege gehen dann nur über die gezeigten Linien (Start außerhalb → Person rückt an die nächste Haltestelle der Linie, Ziel außerhalb → Fehler „liegt nicht auf den gezeigten Linien“).
 - **Zoomen und verschieben:** Knöpfe + / − / „Ganzer Plan“ oben rechts im Plan, Mausrad oder Trackpad; mit gedrückter Maus ziehen. „Mitfahren“ hält die Person in der Mitte des Ausschnitts.
 - **Ziel eingeben:** rechte Uhr-Taste gedrückt halten und das Ziel sagen (z. B. „Obersendling“ oder „Ich will zum Marienplatz“). Alternativ ins Feld „Zielhaltestelle“ über der Karte tippen.
 - **Start / Pause / Abbrechen:** oben rechts. „Abbrechen“ bricht alles ab: Fahrt, Ziel, Notruf, Zuhören, Ansage und Vibration; die Person steht wieder an der Starthaltestelle und man kann die Haltestelle wechseln.
 - **Linke Uhr-Taste – Info** (an der echten Uhr die obere)**:** Abfahrt, Gleis und Gleisseite an der Haltestelle, nächste Haltestelle während der Fahrt. Die Info-Taste vibriert nicht.
 - **Rechte Uhr-Taste – Spracheingabe** (an der echten Uhr die untere)**:** gedrückt halten, Ziel sagen, loslassen (wie ein Walkie-Talkie). Solange die Taste gedrückt ist, zeigt das Display das Mikrofon. Nur kurz angetippt → „Zum Sprechen Taste gedrückt halten.“ Per Tastatur: Enter startet, nochmal Enter beendet. Funktioniert in Chrome, Edge und Safari (Mikrofon erlauben). Ohne Spracherkennung springt der Cursor ins Textfeld, dann tippt man ein, was die Person sagt.
 - **Notfall:** beide Tasten zusammen gedrückt halten (ca. 1 s). Mit der Maus: Shift gedrückt halten und eine Taste halten. Im Simulator auch: Knopf „Notfall halten“ über der Uhr gedrückt halten (der rote Ring um die Uhr füllt sich). Jeder Tastendruck bricht einen laufenden Notruf ab.
-- **Ton an/aus und Stimme:** unter der Uhr im Bereich „Ton und Stimme“ (Simulator-Einstellung). Bei „Ton aus“ stehen die Antworten weiter im Log mit „(stumm)“.
+- **Ton und Stimme, Protokoll:** derzeit ausgeblendet. Die Uhr spricht immer (Thorsten, sonst Systemstimme); das Protokoll läuft im Hintergrund weiter (`S.log` in der Browser-Konsole).
 - **Display:** runder Screen, 1:1 nach den Figma-Frames „Ready for dev“ (Datei UI-Watch): Idle, Einsteigen und Umsteigen in der Farbe der Linie (MVG-Farben U1–U8, U7 und U8 zweifarbig), Umsteigen bzw. Aussteigen in der Bahn mit Zahl der Stationen, Aussteigen, Ohr bei einer Antwort der Uhr, Mikrofon bei der Spracheingabe, SOS beim Notfall (SOS und Glocke etwas kleiner als in Figma). Grafiken liegen in `assets/watch/`.
 - **Vibration:** wenn die richtige Bahn einfährt (einsteigen) und eine Station vor dem Umstieg bzw. dem Ziel (aussteigen), dazu Bestätigung, Fehler und einmal „Ansage kommt“ vor der Umstiegs-Info. Nur 5 Muster, siehe unten.
 - **Umsteigen:** Liegt das Ziel auf einer anderen Linie, plant die Uhr den Umstieg (höchstens zwei Umstiege). Nach dem Aussteigen sagt die Uhr Anschluss, Richtung, Gleis und Besonderheiten der Haltestelle (z. B. „Rolltreppe nach oben“), auch auf Info. Fährt die Anschlussbahn ein, während diese Umstiegsansage noch läuft, gilt sie als verpasst (die Person ist noch auf dem Weg): keine Einsteige-Ansage, erst die nächste Bahn wird angesagt.
@@ -32,7 +32,6 @@ Alternativ: `npm start`.
 - **Fehler auslösen:** In der Präsentationsversion ausgeblendet (in `index.html` bei `errBtn` das Attribut `hidden` entfernen). Der Knopf zeigt an, welcher Fehler gerade möglich ist:
   „falsche Bahn“ (fremde Bahn hält am Bahnsteig), „Ausstieg verpassen“ (Bahn hält an der Umsteige-/Zielhaltestelle, ca. 6 s bei 1×)
   und „zu früh aussteigen“ (Bahn hält an einer anderen Haltestelle). Die Uhr warnt und leitet die Person danach zum Ziel.
-- **Log:** alle Tastendrücke, Eingaben, Ausgaben der Uhr, Durchsagen und Vibrationen.
 
 ## Live-Daten (MVG)
 
@@ -50,11 +49,11 @@ Rechts neben „Tempo“ steht der Schalter **Daten: Demo / Live (MVG)**. Live f
 
 Ziel ist WCAG 2.2 Stufe AA (Grundlage für EN 301 549 / BITV). Umgesetzt:
 
-- **Sehen:** Text mindestens 4,5:1 (gemessen 5,8:1 oder besser; Ausnahme: große weiße „U3“ auf Orange mit 3,1:1, für große Schrift zulässig), Grundschrift 18 px, Schrift Atkinson Hyperlegible. Oben wählbar: Farben (Automatisch, Hell, Dunkel, Hoher Kontrast) und Schriftgröße. Zoom und schmale Fenster ohne Querscrollen (außer der Karte).
+- **Sehen:** Text mindestens 4,5:1 (gemessen 5,8:1 oder besser; Ausnahme: große weiße „U3“ auf Orange mit 3,1:1, für große Schrift zulässig), Grundschrift 18 px, Schrift Atkinson Hyperlegible. Farben folgen der Systemeinstellung (hell/dunkel); die Auswahl für Farben und Schriftgröße ist derzeit ausgeblendet (Code noch in `app.js`). Zoom und schmale Fenster ohne Querscrollen (außer der Karte).
 - **Nicht nur Farbe:** Linien haben Namen, Züge eine Ziffer, Zustände immer auch Text.
 - **Zwei Sinne:** Jede Ansage steht als Text da. Jede Vibration wird als Text und Balkenmuster gezeigt.
 - **Tastatur:** alles bedienbar, sichtbarer Fokus, Sprunglink. Starthaltestelle als Liste statt nur auf der Karte, Notfall auch als Knopf.
-- **Screenreader:** Überschriften, Bereiche, Statusmeldungen. Ton ausschalten, damit nicht zwei Stimmen sprechen.
+- **Screenreader:** Überschriften, Bereiche, Statusmeldungen.
 - **Bewegung:** Vibration blitzt nicht, „Bewegung reduzieren“ wird beachtet. Tempo 0,5× und Pause geben mehr Zeit.
 - **Fehler:** Meldung am Eingabefeld mit Vorschlag.
 
