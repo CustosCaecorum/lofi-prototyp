@@ -200,7 +200,9 @@ const S = {
   speech: true,           // Sprachausgabe an/aus (Knopf „Ton“ unter der Uhr), am Anfang an
   listening: false,       // Uhr hört gerade zu (Spracheingabe)
   wrongTrain: false,      // Testfehler: Person sitzt in der falschen Bahn (Warnung bei Abfahrt)
-  missed: false           // Testfehler: Person bleibt sitzen, obwohl sie aussteigen sollte
+  missed: false,          // Testfehler: Person bleibt sitzen, obwohl sie aussteigen sollte
+  device: "watch",        // Gerät im Simulator: "watch" (Smartwatch) oder "phone" (Smartphone), vorerst entweder oder
+  nfc: null               // Smartphone an den NFC-Tag gehalten: { station, until }
 };
 // Live-Modus: echte Daten der MVG (siehe Abschnitt „Live-Daten“ weiter unten)
 const L = { on: false, plan: null, planDest: null, options: [], deps: {}, positions: [], posTime: 0 };
@@ -415,12 +417,12 @@ const sosHold = { timer: null };
 function sosDown() {
   if (S.sos) return cancelSos();
   if (sosHold.timer) return;
-  $("watch").classList.add("holding"); $("sosBtn").classList.add("holding");
+  devEl().classList.add("holding"); $("sosBtn").classList.add("holding");
   sosHold.timer = setTimeout(() => { sosUp(); if (!S.sos) startSos("Notfall-Knopf gehalten"); }, HOLD_MS);
 }
 function sosUp() {
   clearTimeout(sosHold.timer); sosHold.timer = null;
-  if (!both) $("watch").classList.remove("holding");
+  if (!both) { $("watch").classList.remove("holding"); $("phone").classList.remove("holding"); }
   $("sosBtn").classList.remove("holding");
 }
 $("sosBtn").addEventListener("pointerdown", e => {
@@ -805,7 +807,7 @@ function stop() {
   S.t = 0; resetSpawns();
   S.person = { where: "station", station: S.home, train: null };
   S.dest = null; S.leg = null; S.transfer = false; S.vib = null; S.boardTrain = null;
-  S.sos = false; S.temp = null; S.wrongTrain = false; S.missed = false;
+  S.sos = false; S.temp = null; S.wrongTrain = false; S.missed = false; S.nfc = null;
   stopListening(); stopSpeech();
   V.shot = null; V.lastShot = null;
   $("dest").value = ""; $("dest").blur(); clearDestError(); $("startStation").removeAttribute("aria-invalid");
@@ -1503,8 +1505,10 @@ function updateVibration(now) {
   const on = !!key && isOn(PATTERNS[key], now - V.start);
   if (on && !V.on) wave(segMs(PATTERNS[key], now - V.start));   // jeder Impuls schickt eine Welle los
   V.on = on;
-  $("watch").classList.toggle("vibrating", !!shown && shown !== "tick");
-  $("watch").classList.toggle("vib", on);
+  for (const el of [$("watch"), $("phone")]) {
+    el.classList.toggle("vibrating", !!shown && shown !== "tick");
+    el.classList.toggle("vib", on);
+  }
 }
 // Länge des Impulses, der nach t Millisekunden gerade läuft
 function segMs(def, t) {
@@ -1518,7 +1522,9 @@ function segMs(def, t) {
 // (Piper rechnet im Browser) den Rest der Seite kurz blockiert. Sonst bliebe der Kreis am Rand der Uhr stehen.
 function wave(ms) {
   const d = parseFloat(getComputedStyle($("stage")).getPropertyValue("--w")) || 300;
-  const size = d * 3, s0 = 1.09 / 3, dur = 1800 + Math.min(ms, 800);
+  // Uhr: Kreis startet am Gehäuse. Handy: startet so breit wie das Handy und läuft weiter hinaus.
+  const ph = S.device === "phone" ? $("phone").getBoundingClientRect() : null;
+  const size = ph ? ph.height * 2.2 : d * 3, s0 = ph ? (ph.width + 24) / size : 1.09 / 3, dur = 1800 + Math.min(ms, 800);
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const r = document.createElement("i");
   r.style.width = r.style.height = size + "px";
@@ -1536,14 +1542,19 @@ function fitWatch() {
   const st = $("stage"), w = st.clientWidth;
   const d = Math.min((w / 2 - 88) / .5, (w / 2 - 12) / .62, 420);
   if (d > 0) st.style.setProperty("--w", Math.round(Math.max(150, Math.min(460, d))));
+  // Handy: Displayhöhe nach Fensterhöhe und Spaltenbreite
+  const ph = Math.round(Math.max(360, Math.min(620, innerHeight - 300, (w - 80) * 874 / 402)));
+  $("phone").style.setProperty("--ph", ph); st.style.setProperty("--ph", ph);
 }
 if (window.ResizeObserver) new ResizeObserver(fitWatch).observe($("stage")); else addEventListener("resize", fitWatch);
+addEventListener("resize", fitWatch);
 fitWatch();
 
 // ---------- Uhr-Verbindung (watch-bridge) ----------
 // Ohne laufende Bridge funktioniert der Simulator wie gehabt, nur ohne echte Uhr.
 const bridge = { ws: null, watches: 0, noTts: false };
 function sendToWatch(msg) {
+  if (S.device === "phone") return;   // Smartphone-Modus: die echte Uhr bleibt still (vorerst entweder oder)
   if (bridge.ws && bridge.ws.readyState === WebSocket.OPEN) bridge.ws.send(JSON.stringify(msg));
 }
 let watchScreen = null;   // zuletzt gesendeter Uhr-Bildschirm (wird einer neu verbundenen Uhr nachgereicht)
@@ -1775,6 +1786,9 @@ function screenContent() {
     const nx = nextLineAfter(S.leg.to);
     return atStop ? { face: "umsteigenHst", line: nx, mode: "vib" } : { face: "umsteigenFz", line: nx, num: 1, mode: "vib" };
   }
+  // Smartphone an den NFC-Tag gehalten: Linien der Haltestelle, solange die Ansage läuft
+  if (S.device === "phone" && S.nfc && performance.now() < S.nfc.until && p.where === "station" && p.station === S.nfc.station)
+    return { face: "nfc", station: S.nfc.station };
   // Antwort der Uhr (Info, Wo bin ich?, Eingabe …) = Ohr-Screen
   // Ohr-Screen nur, solange das Display sonst nichts zeigt (Start, Fehler bei der Eingabe).
   // Steht schon Linie, Farbe oder Zahl drauf, bleibt der Screen.
@@ -1802,7 +1816,7 @@ function nextLineAfter(station) {
 const FACE_LABEL = {
   idle: "Bereit: Info links, Spracheingabe rechts, Notfall beide Tasten", einsteigen: "Einsteigen", umsteigenHst: "Umsteigen",
   umsteigenFz: "Umsteigen", aussteigen: "Aussteigen", aussteigenFz: "Aussteigen", info: "Ansage", notfall: "Notfall",
-  sprache: "Spracheingabe: Uhr hört zu"
+  sprache: "Spracheingabe: Uhr hört zu", nfc: "NFC-Info"
 };
 function faceHtml(c) {
   const img = (file, cls) => `<img class="${cls}" src="${WATCH_ASSET}${file}?v=fb9" alt="">`;
@@ -1838,7 +1852,154 @@ function renderScreen() {
     sc.innerHTML = html;
     lastScreen = key;
   }
+  if (S.device === "phone") renderPhone(c);
 }
+
+// ---------- Smartphone (Figma „UI Handy“, 402 × 874) ----------
+// Gleicher Ablauf wie die Uhr, aber Info und Sprechen sind große Knöpfe auf dem Display (oben Info, unten
+// Sprechen), auf dem Startbildschirm dazu die Glocke für den Notfall (gedrückt halten). Neu: NFC-Info an der
+// Haltestelle. Das Handy an den NFC-Tag halten, dann sagt es alle Linien und Richtungen an (auch ohne Netz).
+const PHONE_ASSET = "assets/phone/";
+const PHONE_BG = { info: "#A619F1", nfc: "#FFFFFF", aussteigen: "#252222", aussteigenFz: "#252222", notfall: "#C1121C", idle: "#FCFBF7", sprache: "#FCFBF7" };
+const devEl = () => $(S.device === "phone" ? "phone" : "watch");
+const ph = { act: null, t0: 0, timer: null };   // gerade gedrückter Knopf auf dem Handy
+function phoneHtml(c) {
+  const wimg = (file, cls, style = "") => `<img class="${cls}" src="${WATCH_ASSET}${file}?v=fb9" alt="" style="${style}">`;
+  const pimg = (file, style = "") => `<img src="${PHONE_ASSET}${file}?v=1" alt="" style="${style}">`;
+  const lineBg = l => !l ? "#252222" : LINES[l] && LINES[l].color2
+    ? `linear-gradient(135deg, ${LINES[l].color} 50%, ${LINES[l].color2} 50%)` : LINE_COLOR[l];
+  const down = a => (ph.act === a ? " down" : "");
+  const top = `<button type="button" class="pbtn top${down("info")}" data-act="info" style="--c:#2156DC" aria-label="Info">${pimg("icon-info.svg")}</button>`;
+  const bottom = `<button type="button" class="pbtn bottom${down("mic")}" data-act="mic" style="--c:#287F36" aria-label="Sprechen, gedrückt halten">${pimg("icon-mic.svg")}</button>`;
+  const face = (bg, inner, cls = "") => `<div class="pface ${cls}" style="background:${bg}">${inner}</div>`;
+  const txt = (t, y, size) => `<span class="t" style="top:${y}px;font-size:${size}px">${t}</span>`;
+  switch (c.face) {
+    case "idle": return face(PHONE_BG.idle,
+      `<button type="button" class="pbtn bell${ph.act === "bell" ? " holding" : ""}" data-act="bell" aria-label="Notfall, gedrückt halten">${pimg("icon-bell.svg")}</button>`
+      + `<button type="button" class="pbtn big info${down("info")}" data-act="info" style="--c:#2156DC" aria-label="Info">${pimg("icon-info.svg")}</button>`
+      + `<button type="button" class="pbtn big mic${down("mic")}" data-act="mic" style="--c:#287F36" aria-label="Sprechen, gedrückt halten">${pimg("icon-mic.svg")}</button>`);
+    case "sprache": return face(PHONE_BG.sprache,   // beim Halten verschwinden die oberen Knöpfe
+      `<button type="button" class="pbtn big mic down" data-act="mic" style="--c:#287F36" aria-label="Spracheingabe läuft, loslassen zum Beenden">${pimg("icon-mic.svg")}</button>`);
+    case "info": return face(PHONE_BG.info, pimg("icon-ear.svg", "left:99px;top:288px;width:204px;height:298px") + top + bottom);
+    case "einsteigen": return face(lineBg(c.line),
+      top + wimg("icon-einsteigen.svg", "ic", "top:295px;width:161px;height:144px") + txt(c.line || "", 440, 170) + bottom);
+    case "umsteigenFz": return face(lineBg(c.line), top
+      + `<div style="position:absolute;left:0;top:286px;width:402px;display:flex;justify-content:center;align-items:center;gap:18px">`
+      + wimg("icon-umsteigen.svg", "", "position:static;width:99px;height:88px") + `<span style="font-size:116px;line-height:1">${c.num}</span></div>`
+      + txt(c.line || "", 432, 170) + bottom);
+    case "umsteigenHst": return face(lineBg(c.line),
+      top + wimg("icon-umsteigen.svg", "ic", "top:279px;width:232px;height:207px") + txt(c.line || "", 488, 100) + bottom);
+    case "aussteigenFz": return face(PHONE_BG.aussteigenFz,
+      top + wimg("icon-aussteigen.svg", "ic", "top:272px;width:177px;height:219px") + txt(c.num, 495, 100) + bottom);
+    case "aussteigen": return face(PHONE_BG.aussteigen,
+      top + wimg("icon-aussteigen.svg", "ic", "top:300px;width:214px;height:264px") + bottom);
+    case "notfall": return face(PHONE_BG.notfall,
+      wimg("icon-notfall.svg", "ic", "top:220px;width:202px;height:160px") + txt("SOS", 420, 150)
+      + `<button type="button" class="cancel" data-act="cancel" aria-label="Notruf abbrechen"></button>`);
+    case "nfc": {
+      const ls = nfcLines(c.station);
+      const tiles = ls.map(l => `<span class="tile" style="background:${lineBg(l)}">${l}</span>`).join("");
+      return face(PHONE_BG.nfc, `<div class="tiles">${tiles}</div>`, "nfc");
+    }
+  }
+  return face(PHONE_BG.idle, "");
+}
+let lastPhone = "";
+function renderPhone(c) {
+  const html = phoneHtml(c);
+  if (html === lastPhone) return;
+  lastPhone = html;
+  const sc = $("pscreen"), had = sc.contains(document.activeElement) && document.activeElement.dataset.act;
+  sc.innerHTML = html;
+  const num = c.num != null ? ", noch " + c.num + (c.num === 1 ? " Station" : " Stationen") : "";
+  sc.setAttribute("aria-label", "Smartphone: " + (c.face === "nfc" ? "NFC-Info " + c.station + ", Linien " + nfcLines(c.station).join(", ")
+    : FACE_LABEL[c.face].replace(/^Bereit: .*/, "Bereit") + (c.line ? " " + c.line : "") + num));
+  if (had) { const b = sc.querySelector(`[data-act="${had}"]`); if (b) b.focus(); }   // Fokus bleibt beim Neuzeichnen
+}
+// Linien an einer Haltestelle (nur die, die der Linienfilter zeigt)
+const nfcLines = station => linesAt(station).filter(lineOn);
+// NFC-Tag an der Haltestelle: Station, alle Linien mit Richtung und Gleis, Abfahrt sofern Bahnen fahren
+function scanNfc() {
+  userAction();
+  if (S.device !== "phone") return;
+  const p = S.person;
+  if (S.sos) return;
+  if (p.where !== "station") { pulse("warning"); return say("Kein NFC-Tag in der Nähe. Die Tags hängen an den Haltestellen.", null, ""); }
+  const s = p.station, times = S.run === "running" || L.on;
+  const parts = [];
+  for (const l of nfcLines(s)) {
+    const k = idx(l, s);
+    for (const d of [-1, 1]) {
+      if ((d < 0 && k === 0) || (d > 0 && k === LINES[l].st.length - 1)) continue;
+      parts.push(l + " Richtung " + dirName(l, d) + ", " + gleis(l, d, s) + (times ? ", " + minText(l, s, d) : "."));
+    }
+  }
+  const text = "Haltestelle " + s + ". " + parts.join(" ");
+  log("NFC", "Tag gelesen: " + s);
+  pulse("confirm");
+  S.temp = null;
+  S.nfc = { station: s, until: performance.now() + Math.max(8000, estimateMs(text) + 1500) };
+  say(text);
+}
+$("nfcBtn").addEventListener("click", scanNfc);
+// Knöpfe auf dem Handy-Display (Zeigerereignisse am Display, weil es sich beim Drücken neu zeichnet)
+$("pscreen").addEventListener("pointerdown", e => {
+  const b = e.target.closest("[data-act]");
+  if (!b || e.button) return;
+  e.preventDefault(); userAction();
+  try { $("pscreen").setPointerCapture(e.pointerId); } catch (err) {}
+  ph.act = b.dataset.act; ph.t0 = performance.now();
+  if (ph.act === "cancel") { ph.act = null; if (S.sos) cancelSos(); return; }
+  if (ph.act === "mic" && micDown() === false) ph.act = null;
+  if (ph.act === "bell") {   // Notfall: Glocke gedrückt halten, roter Ring um das Handy füllt sich
+    if (S.sos) { ph.act = null; return cancelSos(); }
+    $("phone").classList.add("holding");
+    ph.timer = setTimeout(() => { $("phone").classList.remove("holding"); ph.act = null; if (!S.sos) startSos("Glocke am Handy gehalten"); }, HOLD_MS);
+  }
+  renderScreen();
+});
+function phoneUp(ok) {
+  const a = ph.act;
+  if (!a) return;
+  ph.act = null; clearTimeout(ph.timer); $("phone").classList.remove("holding");
+  userAction();
+  if (a === "info" && ok) pressInfo();
+  if (a === "mic") micUp(performance.now() - ph.t0);
+  renderScreen();
+}
+$("pscreen").addEventListener("pointerup", () => phoneUp(true));
+$("pscreen").addEventListener("pointercancel", () => phoneUp(false));
+$("pscreen").addEventListener("click", e => {   // Tastatur: Enter/Leertaste auf einem Knopf
+  const b = e.target.closest("[data-act]");
+  if (!b || e.detail !== 0) return;
+  userAction();
+  if (b.dataset.act === "info") pressInfo();
+  else if (b.dataset.act === "mic") micKey();
+  else if (b.dataset.act === "cancel" && S.sos) cancelSos();
+  else if (b.dataset.act === "bell") S.sos ? cancelSos() : startSos("Glocke am Handy (Tastatur)");
+});
+// Gerät wählen: Smartwatch oder Smartphone
+function setDevice(dev) {
+  if (dev === S.device && $(dev).hidden === false) return;
+  if (dev === "phone") { sendToWatch({ cmd: "stopVibration" }); }   // echte Uhr verstummt
+  S.device = dev;
+  try { localStorage.setItem("device", dev); } catch (e) {}
+  const phone = dev === "phone";
+  $("watch").hidden = phone; $("phone").hidden = !phone;
+  $("stage").classList.toggle("phone-mode", phone);
+  $("nfcRow").hidden = !phone;
+  $("bridgeStatus").hidden = phone;
+  $("hWatch").textContent = phone ? "Smartphone" : "Smartwatch";
+  for (const b of document.querySelectorAll(".mode")) b.setAttribute("aria-pressed", String(b.dataset.device === dev));
+  $("sosNote").innerHTML = phone
+    ? "<strong>Notfall:</strong> Glocke auf dem Startbildschirm gedrückt halten oder hier gedrückt halten:"
+    : '<strong>Notfall:</strong> beide Uhr-Tasten gedrückt halten<span class="mouse"> (Maus: Shift + Taste halten)</span> oder hier gedrückt halten:';
+  S.nfc = null; lastPhone = ""; lastScreen = "";
+  fitWatch(); renderScreen();
+  if (!phone) resendLoop();   // zurück zur Uhr: laufende Schleife und Bildschirm nachreichen
+  log("System", "Gerät: " + (phone ? "Smartphone" : "Smartwatch"));
+}
+for (const b of document.querySelectorAll(".mode")) b.addEventListener("click", () => { userAction(); setDevice(b.dataset.device); });
 const esc = t => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 function renderLog() {
   if (!$("log")) return;   // Protokoll ist ausgeblendet (läuft weiter in S.log)
@@ -1932,3 +2093,5 @@ renderSound();
 renderBridge();
 connectBridge();
 requestAnimationFrame(loop);
+// zuletzt gewähltes Gerät wiederherstellen
+{ let d = "watch"; try { d = localStorage.getItem("device") || "watch"; } catch (e) {} setDevice(d === "phone" ? "phone" : "watch"); }

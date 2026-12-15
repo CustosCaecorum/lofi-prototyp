@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=18">
+  <link rel="stylesheet" href="style.css?v=19">
 </head>
 <body>
   <a class="skip" href="#inhalt">Zum Inhalt springen</a>
@@ -22,6 +22,11 @@
       <section class="card watchcard" aria-labelledby="hWatch">
         <div class="cardhead">
           <h2 id="hWatch">Smartwatch</h2>
+          <!-- Gerät wählen: Smartwatch oder Smartphone (vorerst entweder oder) -->
+          <div class="modes" role="group" aria-label="Gerät">
+            <button class="mode" type="button" data-device="watch" aria-pressed="true">Smartwatch</button>
+            <button class="mode" type="button" data-device="phone" aria-pressed="false">Smartphone</button>
+          </div>
           <p class="bridgestatus" id="bridgeStatus" role="status">Uhr: nicht verbunden</p>
         </div>
         <div class="stage" id="stage">
@@ -38,6 +43,16 @@
             <span class="btnlabel l1" aria-hidden="true">Info</span>
             <span class="btnlabel l3"><span aria-hidden="true">Sprechen<br>halten</span><small id="micNote" class="sr">Halten und sprechen. Mit der Tastatur: Enter startet, nochmal Enter beendet.</small></span>
           </div>
+          <!-- Smartphone: Info und Sprechen sind Knöpfe auf dem Display, Notfall = Glocke halten -->
+          <div class="phone" id="phone" hidden>
+            <div class="pbody"><div class="pscreen" id="pscreen" role="group" aria-label="Smartphone-Display"></div></div>
+            <div class="ring"></div>
+          </div>
+        </div>
+
+        <div class="nfcrow" id="nfcRow" hidden>
+          <button class="btn" id="nfcBtn" type="button">Handy an den NFC-Tag halten</button>
+          <p class="help" id="nfcNote">An jeder Haltestelle: Handy an den NFC-Tag halten, dann sagt es alle Linien und Richtungen an, auch ohne Internet und GPS.</p>
         </div>
 
         <div class="vibro" id="vibro">
@@ -118,6 +133,6 @@
   <script src="assets/tts/piper_phonemize.js"></script>
   <script src="assets/tts/thorsten.js"></script>
   <script src="netz.js?v=16"></script>
-  <script src="app.js?v=18"></script>
+  <script src="app.js?v=19"></script>
 </body>
 </html>

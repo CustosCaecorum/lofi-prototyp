@@ -33,6 +33,24 @@ Alternativ: `npm start`.
   „falsche Bahn“ (fremde Bahn hält am Bahnsteig), „Ausstieg verpassen“ (Bahn hält an der Umsteige-/Zielhaltestelle, ca. 6 s bei 1×)
   und „zu früh aussteigen“ (Bahn hält an einer anderen Haltestelle). Die Uhr warnt und leitet die Person danach zum Ziel.
 
+## Smartphone-Modus und NFC-Info
+
+Oben rechts in der Uhr-Karte zwischen **Smartwatch** und **Smartphone** umschalten (vorerst entweder oder; die Wahl
+bleibt im Browser gespeichert). Der Ablauf, die Ansagen und die Vibrationen sind gleich, nur die Bedienung ist anders:
+
+- **Screens:** nach Figma „UI Handy“ (402 × 874). Startbildschirm mit Glocke (Notfall), großem Info- und Sprechen-Knopf;
+  während der Fahrt oben Info, unten Sprechen, dazwischen Linie bzw. Stationszahl in der Linienfarbe; Ohr bei einer
+  Antwort; beim Sprechen nur der Mikrofon-Knopf. Gedrückte Knöpfe sind ausgefüllt (ohne weißen Ring).
+- **Bedienung:** Info antippen, Sprechen gedrückt halten, Glocke 1,2 s halten = Notfall (roter Ring ums Handy),
+  im Notfall-Screen irgendwo antippen = abbrechen.
+- **NFC-Info:** An jeder Haltestelle hängt ein NFC-Tag. Knopf „Handy an den NFC-Tag halten“ unter dem Handy: kurze
+  Bestätigungs-Vibration, der NFC-Screen zeigt alle Linien der Haltestelle, die Ansage nennt jede Linie mit Richtung und
+  Gleis (und der Abfahrt, sobald Bahnen fahren). Idee: funktioniert auch ohne Internet und GPS im Untergrund. In der
+  Bahn gibt es keinen Tag („Kein NFC-Tag in der Nähe“).
+- **Echte Uhr:** Im Smartphone-Modus schickt der Simulator nichts an die Uhr; beim Zurückschalten bekommt sie den
+  aktuellen Stand wieder.
+- Grafiken: `assets/phone/` (Info, Mikrofon, Glocke, Ohr), die übrigen Symbole aus `assets/watch/`.
+
 ## Live-Daten (MVG)
 
 Rechts neben „Tempo“ steht der Schalter **Daten: Demo / Live (MVG)**. Live funktioniert nur, wenn der Simulator über die Bridge läuft (`uhr/Simulator-starten.command`) und der Mac Internet hat.
