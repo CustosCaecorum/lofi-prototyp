@@ -1332,10 +1332,12 @@ function depDir(d, station) {
 // Nächste echte Abfahrt (Zeitpunkt in ms) – zuerst aus den Live-Abfahrten, sonst aus der gewählten Fahrt
 function liveNext(line, station, dir) {
   const now = Date.now();
-  const d = (L.deps[station] || []).find(x => x.line === line && x.dir === dir && !x.cancelled && x.time >= now - 30000);
-  if (d) return d.time;
+  const deps = (L.deps[station] || []).filter(x => x.line === line && x.dir === dir && !x.cancelled);
+  // Gewählte Fahrt zuerst: dieselbe Bahn in den Live-Abfahrten suchen (gleiche Planzeit), sonst Zeit aus der Fahrt
   const g = L.plan && L.plan.legs.find(g => g.line === line && g.from === station && g.dir === dir);
-  return g && g.dep >= now - 60000 ? g.dep : null;
+  if (g && g.dep >= now - 60000) return syncLeg(g).dep;
+  const d = deps.find(x => x.time >= now - 30000);
+  return d ? d.time : null;
 }
 function liveMinText(line, station, d, long) {
   const t = liveNext(line, station, d);
@@ -1364,6 +1366,15 @@ async function loadTrips() {
   pollLive();
 }
 // Fahrt der MVG in Teilstrecken des Simulators umrechnen (nur wenn alles zum Netzplan passt)
+// Abfahrt einer Teilstrecke mit den Live-Abfahrten abgleichen (gleiche Planzeit = dieselbe Bahn). Die Abfahrten
+// werden öfter abgefragt als die Fahrten und haben die aktuellere Verspätung; so sagen Liste und Uhr dieselbe Zeit.
+function syncLeg(g) {
+  const same = (L.deps[g.from] || []).find(x => x.line === g.line && !x.cancelled && Math.abs(x.planned - g.planned) < 60000);
+  if (same && same.time !== g.dep) { g.arr += same.time - g.dep; g.dep = same.time; g.delay = Math.round((same.time - g.planned) / 60000); }
+  return g;
+}
+// echte Zeit einer Haltestelle: Planzeit plus Verspätung (wenn die MVG eine meldet)
+const real = st => st.planned + (st.delay || 0) * 60000;
 function toPlan(r) {
   const legs = [];
   for (const p of r.parts) {
@@ -1373,7 +1384,7 @@ function toPlan(r) {
     if (a < 0 || b < 0 || a === b) return null;
     if (legs.length && legs[legs.length - 1].to !== names[0]) return null;
     legs.push({ line: p.line, from: names[0], to: names[names.length - 1], dir: b > a ? 1 : -1, stops: Math.abs(b - a),
-      dest: p.destination, dep: p.stops[0].planned, arr: p.stops[p.stops.length - 1].planned, platform: p.stops[0].platform, realtime: p.realtime });
+      dest: p.destination, planned: p.stops[0].planned, dep: real(p.stops[0]), arr: real(p.stops[p.stops.length - 1]), delay: p.stops[0].delay || 0, platform: p.stops[0].platform, realtime: p.realtime });
   }
   return legs.length ? { legs } : null;
 }
@@ -1391,13 +1402,14 @@ const tripsWanted = () => L.on && S.dest != null && L.planDest === S.dest && S.p
   && L.options.length > 0 && L.options[0].legs[0].from === S.person.station;
 function renderTrips(message) {
   const box = $("liveTrips");
+  for (const p of L.options) syncLeg(p.legs[0]);
   const show = message ? L.on && S.dest != null : tripsWanted();
   box.hidden = !show;
   if (!show) { box.replaceChildren(); return; }
   if (message) { box.innerHTML = `<p class="help">${esc(message)}</p>`; return; }
   box.innerHTML = `<label>Echte Fahrt (MVG) <select id="tripSel">` + L.options.map((p, i) => {
     const f = p.legs[0], x = p.legs.length - 1;
-    const text = `${hhmm(f.dep)} ${f.line} → ${f.dest}, Gleis ${f.platform}` + (x ? ` · ${x} Umstieg${x > 1 ? "e" : ""} (${p.legs.slice(0, -1).map(g => g.to).join(", ")})` : "") + ` · an ${hhmm(p.legs[x].arr)}`;
+    const text = `${hhmm(f.dep)}${f.delay > 0 ? " (+" + f.delay + ")" : ""} ${f.line} → ${f.dest}, Gleis ${f.platform}` + (x ? ` · ${x} Umstieg${x > 1 ? "e" : ""} (${p.legs.slice(0, -1).map(g => g.to).join(", ")})` : "") + ` · an ${hhmm(p.legs[x].arr)}`;
     return `<option value="${i}"${p === L.plan ? " selected" : ""}>${esc(text)}</option>`;
   }).join("") + `</select></label>`;
 }
