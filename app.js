@@ -688,9 +688,7 @@ function startListening() {
     stopListening();
     const full = heard.map(a => a[0]).join(" ").trim();
     if (!full) { pulse("warning"); return say("Nicht verstanden. Bitte nochmal.", "Nicht verstanden", ""); }
-    const pick = spokenStation([full, ...heard.flat()]) || full;
-    log("Eingabe", "Gesprochen: „" + full + "“" + (pick !== full ? " → " + pick : ""));
-    setDestination(pick);
+    handleSpoken(full, heard.flat(), "Gesprochen");
   };
   rec = r;
   try { r.start(); log("Uhr", "Hört zu … (Taste gedrückt halten)"); }
@@ -711,6 +709,116 @@ function stopListening() {
   S.listening = false;
   clearTimeout(listenTimer);
   if (rec) { const r = rec; rec = null; try { r.abort(); } catch (e) {} }
+}
+
+// ---------- KI-Assistent (lokal über Ollama, läuft über die Bridge) ----------
+// Nennt die Person nur eine Haltestelle, wird sie wie bisher direkt als Ziel genommen. Fragen, Befehle und Orte
+// („Wann kommt meine Bahn?“, „Fahrt abbrechen“, „zur Allianz Arena“, „Ich bin gestürzt“) gehen an den Assistenten.
+// Er erkennt nur die Absicht; Zeiten, Gleise und Wege sagt weiter der Simulator. Ohne Bridge oder Ollama: wie bisher.
+const ASK_WORDS = /\b(wann|wie|wo|wohin|woher|welche[rsnm]?|was|warum|wieso|weshalb|muss|kann|soll|ist|bin|sind|gibt|hilfe|helfen|notfall|notruf|abbrechen|abbruch|stopp?|beenden|aufhören|nicht mehr|gestürzt|hingefallen|verletzt|angst|schwindelig)\b/i;
+const ASSIST_MS = 16000;
+let assistToken = 0;
+function handleSpoken(full, alts, how) {
+  const pick = spokenStation([full, ...alts]);
+  if (S.sos || (pick && !ASK_WORDS.test(full))) {
+    log("Eingabe", how + ": „" + full + "“" + (pick && pick !== full ? " → " + pick : ""));
+    return setDestination(pick || full);
+  }
+  log("Eingabe", how + ": „" + full + "“ → an den Assistenten");
+  askAssistant(full, () => setDestination(pick || full));
+}
+// Häufige Fragen beantwortet der Simulator selbst – genau und ohne KI (das kleine Modell ordnet sie oft falsch ein)
+function quickAnswer(text) {
+  const t = text.toLowerCase(), p = S.person, tr = myTrain();
+  const st = tr && LINES[tr.line].st;
+  if (/wo bin ich|wo sind wir|wo stehe ich/.test(t)) {
+    if (p.where === "station") return "Du bist an der Haltestelle " + p.station + ".";
+    if (tr) return "Du fährst in der " + tr.line + " Richtung " + dirName(tr.line, tr.dir) + ". "
+      + (tr.state === "dwell" ? "Die Bahn hält gerade an " + st[tr.at] + "." : "Nächster Halt: " + st[nextIdx(tr)] + ".");
+  }
+  const askTransfer = /umsteig|umstieg/.test(t), askCount = /wie ?viele.*(station|halt)|stationen noch|noch.*stationen|wie lange noch|wie weit noch/.test(t);
+  if (!askTransfer && !askCount) return null;
+  if (S.dest == null) return "Du hast noch kein Ziel. Sag mir, wohin du möchtest.";
+  let legs, first = 0;   // Teilstrecken ab hier und Stationen bis zum Ende der aktuellen
+  if (p.where === "station") { legs = route(p.station, S.dest) || []; first = legs.length ? legs[0].stops : 0; }
+  else if (tr && S.leg) { legs = [{ to: S.leg.to }, ...(S.leg.to !== S.dest ? route(S.leg.to, S.dest) || [] : [])]; first = remaining(tr); }
+  else return null;
+  if (!legs.length) return "Du bist schon an deinem Ziel " + S.dest + ".";
+  const total = first + legs.slice(1).reduce((n, g) => n + g.stops, 0);
+  const xfers = legs.slice(0, -1).map(g => g.to);
+  const xferText = xfers.length ? "Du steigst in " + xfers.join(" und ") + " um." : "Du musst nicht umsteigen.";
+  const countText = "Noch " + total + (total === 1 ? " Station" : " Stationen") + " bis " + S.dest + ".";
+  return askTransfer ? xferText + " " + countText : countText + (xfers.length ? " " + xferText : "");
+}
+async function askAssistant(text, fallback) {
+  const quick = quickAnswer(text);
+  if (quick) { log("System", "Antwort aus dem Simulator (ohne KI)"); return say(quick); }
+  const token = ++assistToken;
+  S.temp = { big: "…", small: "", until: performance.now() + ASSIST_MS, ear: true };   // Ohr: die Uhr antwortet gleich
+  let r;
+  try { r = await api("/api/assistant?text=" + encodeURIComponent(text) + "&ctx=" + encodeURIComponent(assistContext()), ASSIST_MS); }
+  catch (err) {
+    if (token !== assistToken) return;
+    S.temp = null;
+    log("System", "Assistent nicht erreichbar (" + err.message + ") – ausgewertet wie bisher");
+    return fallback();
+  }
+  if (token !== assistToken || S.listening) return;   // inzwischen neue Eingabe
+  S.temp = null;
+  log("System", "Assistent: " + r.absicht + (r.haltestelle ? " → " + r.haltestelle : "") + (r.ort ? " (" + r.ort + ")" : ""));
+  if (S.sos) return;
+  switch (r.absicht) {
+    case "ziel": return setDestination(r.haltestelle);
+    case "info": return pressInfo();
+    case "abbrechen": return cancelTrip();
+    case "notfall":
+      return say(S.device === "phone"
+        ? "Wenn du Hilfe brauchst: Halte die Glocke oben gedrückt. Dann wird ein Notruf ausgelöst."
+        : "Wenn du Hilfe brauchst: Halte beide Tasten gedrückt. Dann wird ein Notruf ausgelöst.", "Hilfe", "Beide Tasten halten");
+    default:
+      if (r.absicht === "unklar") pulse("warning");
+      return say(r.antwort || "Das weiß ich leider nicht.");
+  }
+}
+// Fahrt per Sprache abbrechen: Ziel löschen, die Person bleibt, wo sie ist (anders als der Knopf „Abbrechen“)
+function cancelTrip() {
+  if (S.dest == null) return say("Du hast gerade kein Ziel.");
+  const d = S.dest;
+  S.dest = null; S.leg = null; S.transfer = false; S.vib = null; S.boardTrain = null; S.wrongTrain = false; S.missed = false;
+  L.plan = null; L.options = []; L.planDest = null; renderTrips();
+  log("System", "Ziel per Sprache gelöscht: " + d);
+  updateVibration(performance.now());
+  say("Fahrt zu " + d + " abgebrochen. Ich begleite dich nicht mehr dorthin.", "Abgebrochen", "");
+}
+// Lage für den Assistenten: nur Fakten, die der Simulator sicher weiß
+function assistContext() {
+  const p = S.person, tr = myTrain(), out = ["Uhrzeit " + clock() + "."];
+  if (p.where === "station") {
+    out.push("Die Person steht an der Haltestelle " + p.station + " (Linien " + linesAt(p.station).join(", ") + ").");
+  } else if (tr) {
+    const st = LINES[tr.line].st;
+    out.push("Die Person fährt in der " + tr.line + " Richtung " + dirName(tr.line, tr.dir) + ". "
+      + (tr.state === "dwell" ? "Die Bahn hält gerade an " + st[tr.at] + ". " : "") + "Nächster Halt: " + st[nextIdx(tr)] + ".");
+  }
+  if (S.dest == null) out.push("Noch kein Ziel.");
+  else {
+    out.push("Ziel: " + S.dest + ".");
+    const from = p.where === "station" ? p.station : null;
+    const r = from && from !== S.dest ? route(from, S.dest) : null;
+    if (r) {
+      out.push("Route: " + r.map(g => g.line + " Richtung " + dirName(g.line, g.dir) + " bis " + g.to).join(", dann ") + ".");
+      out.push(r.length > 1 ? "Umstieg in " + r.slice(0, -1).map(g => g.to).join(" und ") + "." : "Kein Umstieg.");
+      const f = r[0];
+      out.push("Nächste passende Abfahrt: " + f.line + " Richtung " + dirName(f.line, f.dir) + ", " + gleis(f.line, f.dir, from) + ", " + minText(f.line, from, f.dir));
+    }
+    if (tr && S.leg) {
+      const left = remaining(tr);
+      out.push(S.leg.to === S.dest ? "Noch " + left + " Stationen bis zum Ziel, kein Umstieg mehr."
+        : "Noch " + left + " Stationen bis zum Umstieg in " + S.leg.to + ".");
+    }
+  }
+  if (L.on) out.push("Zeiten sind echte Live-Daten der MVG.");
+  return out.join("\n");
 }
 
 // ---------- Uhr-Tasten ----------
@@ -763,8 +871,14 @@ $("form").addEventListener("submit", e => {
   if (!q) return;
   stopListening();
   log("Eingabe", "„" + q + "“");
-  if (!findStation(q) && !S.sos) showDestError(q); else { clearDestError(); $("dest").value = ""; }
-  setDestination(q);
+  const typed = () => {
+    if (!findStation(q) && !S.sos) showDestError(q); else { clearDestError(); $("dest").value = ""; }
+    setDestination(q);
+  };
+  // Eine Haltestelle wie bisher direkt; Fragen und alles andere an den KI-Assistenten (ohne ihn: wie bisher)
+  if (S.sos || (findStation(q) && !ASK_WORDS.test(q))) return typed();
+  clearDestError(); $("dest").value = "";
+  askAssistant(q, typed);
 });
 // Eingabefehler als Text am Feld, mit Vorschlag (die Uhr meldet ihn zusätzlich)
 function showDestError(q) {
@@ -1722,9 +1836,7 @@ function phoneEvent(m) {
     if ((m.ms || 0) < TAP_MS) { pulse("warning"); return say("Zum Sprechen Taste gedrückt halten.", "Gedrückt halten", ""); }
     const full = (m.text || "").trim(), alts = m.alts || [];
     if (!full) { pulse("warning"); return say("Nicht verstanden. Bitte nochmal.", "Nicht verstanden", ""); }
-    const pick = spokenStation([full, ...alts]) || full;
-    log("Eingabe", "Gesprochen (Handy): „" + full + "“" + (pick !== full ? " → " + pick : ""));
-    setDestination(pick);
+    handleSpoken(full, alts, "Gesprochen (Handy)");
   }
 }
 

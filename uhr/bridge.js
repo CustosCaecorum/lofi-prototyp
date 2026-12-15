@@ -21,6 +21,7 @@ const dgram = require('dgram');
 const { WebSocketServer } = require('ws');
 const mvg = require('./mvg');
 const positionen = require('./positionen');
+const assistent = require('./assistent');
 
 const PORT = Number(process.env.PORT) || 3000;
 const DISCOVERY_PORT = 47800;
@@ -104,6 +105,15 @@ async function handleApi(url, res) {
         const from = q.get('from'), to = q.get('to');
         if (!mvg.isStationId(from) || !mvg.isStationId(to)) return sendApi(res, 400, { error: 'from=de:… und to=de:… angeben' });
         return sendApi(res, 200, { routes: await mvg.trip(from, to) });
+      }
+      case '/api/assistant': {   // KI-Assistent (lokal, Ollama): ?text=…&ctx=…
+        const text = (q.get('text') || '').trim(), ctx = q.get('ctx') || '';
+        if (!text || text.length > 300 || ctx.length > 3000) return sendApi(res, 400, { error: 'text (bis 300 Zeichen) und ctx angeben' });
+        try { return sendApi(res, 200, await assistent.ask(text, ctx)); }
+        catch (err) {
+          console.log(`${time()}  🤖 Assistent nicht erreichbar: ${err.message}`);
+          return sendApi(res, 503, { error: 'Assistent nicht erreichbar (läuft Ollama?): ' + err.message });
+        }
       }
       case '/api/positions': {
         const r = await positionen.positions();
