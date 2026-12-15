@@ -17,8 +17,8 @@ git update-ref refs/heads/pages "$COMMIT"
 if git push -q origin pages; then
   echo ""
   echo "Fertig. In 1–2 Minuten online:"
-  echo "  Neu:  https://custoscaecorum.github.io/laurin-erste-demo/"
-  echo "  Alt:  https://custoscaecorum.github.io/laurin-erste-demo/feedback/"
+  echo "  Neu:  https://custoscaecorum.github.io/lofi-prototyp/"
+  echo "  Alt:  https://custoscaecorum.github.io/lofi-prototyp/feedback/"
 else
   echo "Hochladen fehlgeschlagen."
 fi

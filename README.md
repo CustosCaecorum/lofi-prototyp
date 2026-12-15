@@ -15,8 +15,8 @@ Alternativ: `npm start`.
 
 ## Online (GitHub Pages)
 
-- Aktuelle Version (`main`): https://custoscaecorum.github.io/laurin-erste-demo/
-- Alte Feedback-Version (Branch `feedback-version`): https://custoscaecorum.github.io/laurin-erste-demo/feedback/
+- Aktuelle Version (`main`): https://custoscaecorum.github.io/lofi-prototyp/
+- Alte Feedback-Version (Branch `feedback-version`): https://custoscaecorum.github.io/lofi-prototyp/feedback/
 
 Beide kommen aus dem Branch `pages`: der Inhalt von `main`, darin der Ordner `feedback/` mit `feedback-version`
 (einmalig: Settings → Pages → Branch `pages`, Ordner `/ (root)`). Nach Änderungen an `main` neu bauen und hochladen:
