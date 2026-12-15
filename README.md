@@ -39,7 +39,7 @@ Oben rechts in der Uhr-Karte zwischen **Smartwatch** und **Smartphone** umschalt
 bleibt im Browser gespeichert). Der Ablauf, die Ansagen und die Vibrationen sind gleich, nur die Bedienung ist anders:
 
 - **Screens:** nach Figma „UI Handy“ (402 × 874). Startbildschirm mit Glocke (Notfall), großem Info- und Sprechen-Knopf;
-  während der Fahrt oben Info, unten Sprechen, dazwischen Linie bzw. Stationszahl in der Linienfarbe; Ohr bei einer
+  während der Fahrt oben Info, unten Sprechen, dazwischen Linie bzw. Stationszahl in der Linienfarbe; Ohr (ohne Knöpfe) bei einer
   Antwort; beim Sprechen nur der Mikrofon-Knopf. Gedrückte Knöpfe sind ausgefüllt (ohne weißen Ring).
 - **Bedienung:** Info antippen, Sprechen gedrückt halten, Glocke 1,2 s halten = Notfall (roter Ring ums Handy),
   im Notfall-Screen irgendwo antippen = abbrechen.

@@ -1880,7 +1880,8 @@ function phoneHtml(c) {
       + `<button type="button" class="pbtn big mic${down("mic")}" data-act="mic" style="--c:#287F36" aria-label="Sprechen, gedrückt halten">${pimg("icon-mic.svg")}</button>`);
     case "sprache": return face(PHONE_BG.sprache,   // beim Halten verschwinden die oberen Knöpfe
       `<button type="button" class="pbtn big mic down" data-act="mic" style="--c:#287F36" aria-label="Spracheingabe läuft, loslassen zum Beenden">${pimg("icon-mic.svg")}</button>`);
-    case "info": return face(PHONE_BG.info, pimg("icon-ear.svg", "left:99px;top:288px;width:204px;height:298px") + top + bottom);
+    // Ohr: Das Handy spricht gerade, also keine Knöpfe (wie in Figma)
+    case "info": return face(PHONE_BG.info, pimg("icon-ear.svg", "left:99px;top:288px;width:204px;height:298px"));
     case "einsteigen": return face(lineBg(c.line),
       top + wimg("icon-einsteigen.svg", "ic", "top:295px;width:161px;height:144px") + txt(c.line || "", 440, 170) + bottom);
     case "umsteigenFz": return face(lineBg(c.line), top
