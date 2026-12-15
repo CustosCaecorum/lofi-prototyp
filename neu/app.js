@@ -307,17 +307,26 @@ function spokenStation(texts) {
       }
     }
   }
-  return score <= 0.3 ? best : null;
+  if (score <= 0.3) return best;
+  SPOKEN_GUESS = score <= 0.45 ? best : null;   // unsicher: nachfragen („Meinst du …?“)
+  return null;
 }
+let SPOKEN_GUESS = null;
 // Eingegebene Haltestelle gibt es, sie liegt aber auf einer ausgeblendeten Linie
 function hiddenStation(q) {
   if (shown.size === 0) return null;
   const n = norm(q), hit = n && (ALL.find(s => norm(s) === n) || ALL.find(s => norm(s).startsWith(n)));
   return hit && !served(hit) ? hit : null;
 }
+// Kurzformen und andere Reihenfolgen, wie man sie sagt
+const ALIAS = { oez: "Olympia-Einkaufszentrum", hbf: "Hauptbahnhof", forschungszentrumgarching: "Garching, Forschungszentrum",
+  forschungszentrum: "Garching, Forschungszentrum", hauptbahnhofmünchen: "Hauptbahnhof", stquirinplatz: "St.-Quirin-Platz" };
 function findStation(q) {
   const n = norm(q), pool = stationPool();
   if (!n) return null;
+  const al = Object.keys(ALIAS).filter(a => n === a || n.includes(a) && a.length > 3 || new RegExp("\\b" + a + "\\b", "i").test(q))
+    .sort((a, b) => b.length - a.length)[0];
+  if (al && pool.includes(ALIAS[al])) return ALIAS[al];
   return pool.find(s => norm(s) === n) || pool.find(s => norm(s).startsWith(n)) || pool.find(s => norm(s).includes(n))
     // ganzer Satz gesprochen („Ich will zum Marienplatz“): längsten Haltestellennamen im Satz nehmen
     || pool.filter(s => n.includes(norm(s))).sort((a, b) => b.length - a.length)[0] || null;
@@ -718,8 +727,21 @@ function stopListening() {
 const ASK_WORDS = /\b(wann|wie|wo|wohin|woher|welche[rsnm]?|was|warum|wieso|weshalb|muss|kann|soll|ist|bin|sind|gibt|hilfe|helfen|notfall|notruf|abbrechen|abbruch|stopp?|beenden|aufhören|nicht mehr|gestürzt|hingefallen|verletzt|angst|schwindelig)\b/i;
 const ASSIST_MS = 16000;
 let assistToken = 0;
+let S_ASK = null;   // Haltestelle, nach der die Uhr gerade gefragt hat („Meinst du …?“)
 function handleSpoken(full, alts, how) {
+  if (S_ASK && !S.sos) {
+    const ask = S_ASK; S_ASK = null;
+    if (/^\s*(ja|jawohl|genau|richtig|stimmt|korrekt|ja bitte|jap|jo)\b/i.test(full)) { log("Eingabe", how + ": „" + full + "“ → " + ask); return setDestination(ask); }
+    if (/^\s*(nein|nee|ne|falsch|stimmt nicht)\b/i.test(full)) { log("Eingabe", how + ": „" + full + "“"); return say("Okay. Sag die Haltestelle bitte nochmal.", "Nochmal", "Haltestelle sagen"); }
+  }
+  SPOKEN_GUESS = null;
   const pick = spokenStation([full, ...alts]);
+  if (!pick && SPOKEN_GUESS && !S.sos && !ASK_WORDS.test(full) && !ruleIntent(full)) {
+    S_ASK = SPOKEN_GUESS;
+    log("Eingabe", how + ": „" + full + "“ → unsicher, Rückfrage: " + S_ASK);
+    pulse("warning");
+    return say("Meinst du " + S_ASK + "? Sag Ja oder Nein.", S_ASK + "?", "Ja oder Nein");
+  }
   if (S.sos || (pick && !ASK_WORDS.test(full))) {
     log("Eingabe", how + ": „" + full + "“" + (pick && pick !== full ? " → " + pick : ""));
     return setDestination(pick || full);
@@ -841,12 +863,22 @@ async function checkAssistant() {
       + `<a href="${ASSIST_HELP}" target="_blank" rel="noopener">Anleitung</a>.`;
 }
 setTimeout(checkAssistant, 0);   // erst nach dem Laden (API steht weiter unten)
-// Fahrt per Sprache abbrechen: Ziel löschen, die Person bleibt, wo sie ist (anders als der Knopf „Abbrechen“)
+// Fahrt per Sprache abbrechen (anders als der Knopf „Abbrechen“, der alles zurücksetzt):
+// an der Haltestelle das Ziel löschen; in der Bahn an der nächsten Haltestelle aussteigen (wird zum neuen Ziel)
 function cancelTrip() {
   if (S.dest == null) return say("Du hast gerade kein Ziel.");
-  const d = S.dest;
-  S.dest = null; S.leg = null; S.transfer = false; S.vib = null; S.boardTrain = null; S.wrongTrain = false; S.missed = false;
+  const d = S.dest, tr = myTrain();
+  S.leg = null; S.transfer = false; S.vib = null; S.boardTrain = null; S.wrongTrain = false; S.missed = false;
   L.plan = null; L.options = []; L.planDest = null; renderTrips();
+  if (tr) {
+    const st = LINES[tr.line].st, now = tr.state === "dwell", stop = now ? st[tr.at] : st[nextIdx(tr)];
+    S.dest = stop; S.leg = { line: tr.line, dir: tr.dir, to: stop }; S.vib = "alight";
+    log("System", "Fahrt zu " + d + " per Sprache abgebrochen, aussteigen in " + stop);
+    updateVibration(performance.now());
+    return say("Fahrt zu " + d + " abgebrochen. " + (now ? "Steig jetzt aus: " : "Steig an der nächsten Haltestelle aus: ") + stop + ".",
+      "Abgebrochen", "Aussteigen: " + stop);
+  }
+  S.dest = null;
   log("System", "Ziel per Sprache gelöscht: " + d);
   updateVibration(performance.now());
   say("Fahrt zu " + d + " abgebrochen. Ich begleite dich nicht mehr dorthin.", "Abgebrochen", "");
@@ -1494,7 +1526,7 @@ async function pollLive() {
   catch (err) { ok = false; }
   if (!L.on) return;
   setLiveStatus(ok ? " Live: Abfahrten der MVG, Stand " + hhmm(Date.now()) + "."
-    : " MVG gerade nicht erreichbar – letzte Daten von " + (L.posTime ? hhmm(L.posTime) : "–") + ".");
+    : " MVG gerade nicht erreichbar" + (L.posTime ? " – letzte Daten von " + hhmm(L.posTime) : "") + ". Die Fahrt läuft mit dem Netzplan weiter.");
   livePollTimer = setTimeout(pollLive, LIVE_POLL_MS);
 }
 // Richtung einer Abfahrt aus ihrem Ziel bestimmen (+1 = Richtung Ende der Liste in netz.js)
@@ -1870,10 +1902,12 @@ function renderBridge() {
   if (pe.textContent !== ptext) pe.textContent = ptext;
   pe.classList.toggle("on", pon);
 }
+let phoneMicErr = "";   // letzter Fehler der Spracherkennung am Handy (z. B. Mikrofon nicht erlaubt)
 // Meldungen vom echten Handy: Knöpfe, erkannter Text (die Spracherkennung läuft auf dem Handy), NFC
 function phoneEvent(m) {
   userAction();
   if (m.status === "hello") return log("System", "Handy: " + (m.device || "verbunden") + (m.speech === false ? " (ohne Spracherkennung)" : ""));
+  if (m.status === "speech-error") phoneMicErr = m.error;
   if (m.status === "speech-error") return log("System", "Spracherkennung am Handy: " + m.error
     + ({ "not-allowed": " (Mikrofon nicht erlaubt)", "service-not-allowed": " (Diktieren/Siri am iPhone einschalten)", "no-speech": " (nichts gehört)" }[m.error] || ""));
   if (m.status !== "button") return;
@@ -1883,6 +1917,7 @@ function phoneEvent(m) {
   if (b === "info") { pressInfo(); return; }
   if (b === "nfc") { scanNfc(); return; }
   if (b === "cancel") { if (S.sos) cancelSos(); return; }
+  if (b === "bell" && m.action === "tap") return say("Für einen Notruf die Glocke gedrückt halten.", "Gedrückt halten", "");
   if (b === "bell" && m.hold) { stopListening(); if (S.sos) cancelSos(); else startSos("Glocke am Handy gehalten"); return; }
   if (b !== "mic") return;
   if (a === "down") {
@@ -1896,7 +1931,12 @@ function phoneEvent(m) {
     S.listening = false;
     if ((m.ms || 0) < TAP_MS) { pulse("warning"); return say("Zum Sprechen Taste gedrückt halten.", "Gedrückt halten", ""); }
     const full = (m.text || "").trim(), alts = m.alts || [];
-    if (!full) { pulse("warning"); return say("Nicht verstanden. Bitte nochmal.", "Nicht verstanden", ""); }
+    if (!full) {
+      pulse("warning");
+      if (/not-allowed/.test(phoneMicErr)) return say("Das Mikrofon ist nicht erlaubt. Bitte in den Einstellungen Mikrofon und Diktieren für Safari erlauben.", "Mikrofon aus", "");
+      return say("Nicht verstanden. Bitte nochmal.", "Nicht verstanden", "");
+    }
+    phoneMicErr = "";
     handleSpoken(full, alts, "Gesprochen (Handy)");
   }
 }

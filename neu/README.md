@@ -4,7 +4,14 @@ Prototyp für Service Design II: Eine Fahrt mit der Münchner U-Bahn (U1 bis U8,
 
 ## Starten
 
-Im Terminal in diesem Ordner:
+**Am einfachsten (Mac):** Doppelklick auf **`Begleiter-Simulator.app`** im Projektordner. Das startet die Bridge im
+Hintergrund (ohne Terminal), öffnet Ollama, falls installiert (KI-Assistent), und den Simulator in einem eigenen
+Fenster (Chrome, sonst Standardbrowser). Nochmal doppelklicken: „Öffnen“ oder „Beenden“. Beim ersten Mal nach einem
+ZIP-Download meldet macOS evtl. „nicht verifiziert“: Rechtsklick → Öffnen. Fehlermeldungen stehen in `uhr/.bridge.log`.
+
+Mit Terminal-Fenster (zeigt mit, was an die Uhr geht): `uhr/Simulator-starten.command`.
+
+Nur die Oberfläche, ohne Bridge (kein Live, keine KI, keine Uhr), im Terminal in diesem Ordner:
 
 ```
 npx serve
@@ -100,6 +107,9 @@ Mit der Spracheingabe kann man mehr sagen als nur eine Haltestelle. Ablauf:
 - **Häufige Fragen** beantwortet der Simulator selbst, genau und ohne KI: „Muss ich umsteigen?“, „Wie viele Stationen noch?“, „Wo bin ich?“.
 - **Bekannte Orte** werden fest zugeordnet: Allianz Arena → Fröttmaning, Olympiapark → Olympiazentrum, Englischer Garten → Universität, Zoo → Thalkirchen, Deutsches Museum → Fraunhoferstraße, Wiesn → Theresienwiese usw. (Liste `ORTE` in `app.js`).
 - **Schlüsselwörter** (auch online, ohne KI): Notfall („gestürzt“, „Hilfe“, „mir geht es nicht gut“, „schwindelig“ …), Abbrechen („abbrechen“, „stopp“, „beenden“ …), Info („wann kommt“, „Gleis“, „nächste Bahn“ …). Liste `KEYWORDS` in `app.js`.
+  - Abbrechen an der Haltestelle löscht das Ziel. In der Bahn sagt die Uhr: „Steig an der nächsten Haltestelle aus“ und führt dorthin.
+- **Unsicher gehörte Haltestelle** (z. B. „Fröhlich Manning“): Die Uhr fragt „Meinst du Fröttmaning? Sag Ja oder Nein.“
+  Kurzformen gehen auch: OEZ, Hbf, Forschungszentrum Garching (Liste `ALIAS` in `app.js`).
 - **Alles andere** geht an eine lokale KI (Ollama, Modell `qwen3.5:4b`, ca. 2–4 s). Sie erkennt nur die Absicht:
   - Ziel: nur, wenn die Haltestelle wirklich genannt wurde.
   - Info: wie die Info-Taste.
@@ -117,7 +127,7 @@ Online (GitHub Pages) gibt es nur die Schlüsselwörter. Mit KI läuft es auf de
 2. [Node.js](https://nodejs.org) (LTS) installieren, falls noch nicht da.
 3. [Ollama](https://ollama.com/download) installieren und öffnen (läuft dann im Hintergrund, oben in der Menüleiste).
 4. Modell einmalig laden (ca. 3,5 GB): im Terminal `ollama pull qwen3.5:4b`. Mindestens 8 GB Arbeitsspeicher, besser 16 GB.
-5. `uhr/Simulator-starten.command` doppelklicken. Im Terminal steht dann „KI-Assistent bereit“, im Simulator unter dem
+5. `Begleiter-Simulator.app` (oder `uhr/Simulator-starten.command`) doppelklicken. Im Simulator steht dann unter dem
    Plan „KI-Assistent: aktiv“. Der Browser öffnet http://localhost:3000 (Chrome für die Spracheingabe).
 6. Mikrofon-Taste halten und frei sprechen, oder Sätze ins Zielfeld tippen.
 

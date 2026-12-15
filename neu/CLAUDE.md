@@ -46,7 +46,7 @@ CSS), aber den Code drin lassen.
      `uhr/app/.werkzeuge/`, die nicht im Repo ist.
 9. **Installation und Start:**
    - `uhr/Uhr-installieren.command` mit dem Umweg über `uhr/uhr-weiterleitung.py`, falls macOS adb im WLAN blockiert.
-   - `uhr/Simulator-starten.command`.
+   - `uhr/Simulator-starten.command` und `Begleiter-Simulator.app` (ein Klick: Bridge im Hintergrund, Ollama, Fenster).
    - `uhr/ANLEITUNG.md`.
 10. **KI-Assistent:** `uhr/assistent.js`, Pfad `/api/assistant` in der Bridge und in `app.js` `handleSpoken`,
     `askAssistant`, `quickAnswer`, `findOrt`/`ORTE`, `ruleIntent`/`KEYWORDS` (laufen auch online ohne KI), `cancelTrip`, `assistContext`. Regel: Die KI erkennt nur die Absicht, ihre freien Antworten werden nicht vorgelesen, Fakten kommen
@@ -72,7 +72,7 @@ Schritt für Schritt begleiten, jeweils sagen, auf welchem Gerät (Mac, Browser)
 1. Prüfen: `node -v` (sonst https://nodejs.org LTS installieren lassen) und `curl -s localhost:11434/api/version`
    (keine Antwort: Ollama von https://ollama.com/download installieren und öffnen lassen; Installieren macht die Person selbst).
 2. Modell: `ollama list`; fehlt `qwen3.5:4b`, dann `ollama pull qwen3.5:4b` (ca. 3,5 GB, vorher Bescheid geben).
-3. Starten: `uhr/Simulator-starten.command` (oder `cd uhr && npm install && node bridge.js`), dann http://localhost:3000.
+3. Starten: `Begleiter-Simulator.app` oder `uhr/Simulator-starten.command` (oder `cd uhr && npm install && node bridge.js`), dann http://localhost:3000.
    Die Bridge meldet „🤖 KI-Assistent bereit“; im Simulator steht unter dem Plan „KI-Assistent: aktiv“.
 4. Test ohne Browser: `node uhr/assistent.js "Ich will zum Odeonsplatz"`.
 Online (GitHub Pages) läuft nur der Teil ohne KI (Orte, Schlüsselwörter, häufige Fragen).

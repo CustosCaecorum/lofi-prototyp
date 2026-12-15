@@ -173,6 +173,7 @@ function up(ok) {
   const ms = performance.now() - st.t0;
   if (a === "info" && ok) { st.infoWait = true; button("info"); setTimeout(() => { if (!speechSynthesis.speaking) { st.infoWait = false; render(); } }, 4000); }
   if (a === "mic") stopListening(ms);
+  if (a === "bell" && ok) button("bell", { action: "tap", ms });   // zu kurz für den Notruf: der Mac erklärt es
   render();
 }
 scr.addEventListener("pointerup", () => up(true));

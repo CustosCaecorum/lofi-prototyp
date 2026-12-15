@@ -4,3 +4,5 @@ uhr/app/.werkzeuge/
 uhr/.uhr-adresse
 uhr/tools/
 uhr/.cloudflared/
+uhr/.bridge.log
+uhr/.bridge.pid
