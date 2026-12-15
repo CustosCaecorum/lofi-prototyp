@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ÖPNV-Begleiter – Feedback-Version</title>
+  <meta name="description" content="Prototyp einer Smartwatch-App, die blinde und sehbehinderte Menschen durch U-Bahn-Fahrten begleitet.">
+  <link rel="icon" href="data:,">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+  <link rel="stylesheet" href="style.css?v=fb7">
+</head>
+<body>
+  <main class="app" id="inhalt">
+    <h1 class="sr">ÖPNV-Begleiter: eine U-Bahn-Fahrt mit der Smartwatch</h1>
+
+    <!-- Links: die Uhr -->
+    <section class="card watchcard" aria-label="Smartwatch">
+      <div class="row top">
+        <button class="btn danger" id="sosBtn" type="button">Notfall halten</button>
+        <button class="btn" id="soundBtn" type="button" aria-pressed="true">Ton an</button>
+      </div>
+      <div class="stage" id="stage">
+        <!-- Vibration: körnige Wellen, die von der Uhr nach außen laufen (eine Welle je Vibrationsimpuls) -->
+        <div class="rings" id="rings" aria-hidden="true"></div>
+        <div class="watch" id="watch">
+          <div class="body">
+            <div class="bezel"></div>
+            <div class="case"><div class="screen" id="screen" role="img" aria-label="Uhr-Display"></div></div>
+          </div>
+          <div class="ring"></div>
+          <button class="sidebtn b1" id="btnInfo" type="button" aria-label="Info"></button>
+          <button class="sidebtn b3" id="btnMic" type="button" aria-label="Spracheingabe, gedrückt halten und sprechen"></button>
+          <span class="btnlabel l1" aria-hidden="true">Info</span>
+          <span class="btnlabel l3" aria-hidden="true">Sprechen<br>halten</span>
+        </div>
+      </div>
+      <div class="row vibro" id="vibro">
+        <p class="vibtext" id="vibText">Keine Vibration</p>
+        <div class="vibbars" id="vibBars" aria-hidden="true"></div>
+      </div>
+      <p class="output" id="output" role="status">Noch keine Ansage.</p>
+      <p class="sr" id="bridgeStatus" role="status"></p>
+    </section>
+
+    <!-- Rechts: Start, Ziel, Steuerung, Karte -->
+    <section class="card mapcard" aria-label="Fahrt">
+      <form class="row top" id="form" autocomplete="off" novalidate>
+        <label class="field">Start <input id="startStation" type="text" list="stations"></label>
+        <label class="field">Ziel <input id="dest" type="text" list="stations" placeholder="z. B. Giesing" aria-describedby="destError"></label>
+        <datalist id="stations"></datalist>
+        <span class="controls" role="group" aria-label="Simulation steuern">
+          <button class="btn primary play" id="play" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path id="playIcon" d="M7 4.5v15l12.5-7.5z"/></svg><span>Start</span>
+          </button>
+          <button class="btn" id="stop" type="button">Abbrechen</button>
+          <select id="speed" aria-label="Tempo">
+            <option value="0.5">0,5×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+            <option value="4">4×</option>
+          </select>
+        </span>
+      </form>
+      <p class="note error" id="destError" role="alert"></p>
+      <p class="note" id="maphint" role="status"></p>
+      <button class="btn err" id="errBtn" type="button" aria-disabled="true" hidden>Fehler auslösen</button>
+      <div class="mapbox"><svg class="map" id="map" role="img" aria-label="Netzplan der U2 von Feldmoching bis Messestadt Ost und der U3 von Moosach bis Fürstenried West, Umstieg an Scheidplatz und Sendlinger Tor" aria-describedby="maphint"></svg></div>
+    </section>
+  </main>
+
+  <p class="sr" id="srVib" role="status"></p>
+
+  <script src="assets/tts/ort.wasm.min.js"></script>
+  <script src="assets/tts/piper_phonemize.js"></script>
+  <script src="assets/tts/thorsten.js"></script>
+  <script src="app.js?v=fb13"></script>
+</body>
+</html>

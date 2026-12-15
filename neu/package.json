@@ -1,0 +1,9 @@
+{
+  "name": "oepnv-begleiter-simulator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Prototyp: Simulation des ÖPNV-Begleiters (Smartwatch) auf der Münchner U3",
+  "scripts": {
+    "start": "npx serve -l 3000 ."
+  }
+}

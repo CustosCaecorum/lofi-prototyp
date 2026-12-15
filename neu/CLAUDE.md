@@ -1,0 +1,64 @@
+# Hinweis für Claude (und alle, die mergen)
+
+Stand 15.12.2026, von Luca. Der Branch `mvg-live-daten` ist in `main` gemergt. Laurins Branch
+`feedback-version` (neue Vibrationen, reduzierte Oberfläche) wird danach noch eingearbeitet.
+
+## Was sich durch Laurins Version ändern darf
+
+- **Vibrationsmuster:** `PATTERNS` in `app.js` und wann welches Muster kommt, außerdem die Tabelle dazu im `README.md`.
+- **Gestaltung der Oberfläche:** Layout, Farben, Schrift und Anordnung in `index.html` und `style.css`, das Aussehen der
+  Uhr im Simulator und welche Bedienelemente sichtbar sind.
+- **Texte der Ansagen** und die Haltestellen-Hinweise (`STATION_INFO`, Gleisseite).
+
+## Was bleiben muss (Lucas Ergänzungen)
+
+Beim Mergen nichts davon löschen. Wenn die Feedback-Version etwas nicht zeigen soll, dann ausblenden (`hidden`,
+CSS), aber den Code drin lassen.
+
+1. **Verbindung zur echten Uhr:** `uhr/bridge.js` (WebSocket auf Port 3000, `/ws?role=watch` und `role=wizard`,
+   UDP-Beacon auf Port 47800) und der Code in `app.js`, der sich mit der Bridge verbindet. Laurins Commit
+   „Removed Bridge to physical watch“ darf das in `main` **nicht** entfernen.
+2. **Uhr-Protokoll bleibt gleich:** `vibrate`, `speak`, `screen{face,line,num,mode}`. Die Uhr meldet die Tasten
+   `info`, `mic` (`action` down / up / cancel, `ms`) und `sos` (`hold`). Neue Vibrationsmuster gehen ohne neue
+   Uhr-App, weil das Muster mitgeschickt wird.
+3. **MVG-Live-Daten:** `uhr/mvg.js`, `uhr/positionen.js` und die Pfade `/api/status`, `/api/stations`,
+   `/api/departures`, `/api/trip` und `/api/positions` in der Bridge. In `app.js` gehören dazu:
+   - der Schalter „Daten“ (Live/Demo, `#dataMode`),
+   - die Auswahl einer echten Fahrt (`#tripSel`),
+   - „Nächster Schritt“ (`#stepBtn`),
+   - die geschätzten Zugpositionen (`.train.est`),
+   - der Hinweis zur Quelle (`#liveStatus`).
+4. **Ganzes U-Bahn-Netz U1–U8:** `netz.js` (erzeugt mit `uhr/netz-erzeugen.js`), MVG-Linienfarben, U7 und U8 schräg
+   zweifarbig, Fahrzeiten zwischen den Haltestellen.
+5. **Netzplan:**
+   - Zoomen, Verschieben und „Mitfahren“ (`.mapzoom`, `#zoomIn`, `#zoomOut`, `#zoomFit`, `#follow`).
+   - Linien filtern (Linien-Badges `.lb[data-l]`, `#allLines`).
+   - Bahnen und Person bleiben auch in der Gesamtansicht sichtbar (`markScale`).
+6. **Starthaltestelle eintippen:** Feld `#startStation` mit Vorschlägen und Fehlermeldung `#startError`.
+7. **Demo-Zeiten:** echte Fahrzeiten zwischen den Haltestellen. Tempo 1× ist Echtzeit, 2×, 4×, 5×, 10×, 20×
+   (Standard) und 60× sind wählbar.
+8. **Uhr-App „Begleiter“:**
+   - `uhr/app/src/de/woz/watch/MainActivity.java`, das fertige `uhr/begleiter-uhr.apk` und die Uhr-Bilder
+     `uhr/app/assets/watch/*.png`.
+   - Funktionen: Linienfarben, SOS-Screen, Tasten oben Info / unten Mikrofon / beide halten = SOS, Lautstärke beim
+     Start, Uhr-Stimme.
+   - Bauen auf dem Mac ohne Gradle: `uhr/app/build.sh` und `build_apk.py`. Die Werkzeuge liegen in
+     `uhr/app/.werkzeuge/`, die nicht im Repo ist.
+9. **Installation und Start:**
+   - `uhr/Uhr-installieren.command` mit dem Umweg über `uhr/uhr-weiterleitung.py`, falls macOS adb im WLAN blockiert.
+   - `uhr/Simulator-starten.command`.
+   - `uhr/ANLEITUNG.md`.
+10. **Benennung:** In sichtbaren Texten nie „Wizard of Oz“, „WoZ“ oder „Wizard“. Die Uhr-App heißt „Begleiter“.
+
+## Vorgehen beim Mergen von `feedback-version`
+
+- Bei Konflikten in `app.js`, `index.html` und `style.css` gilt:
+  - Laurins Fassung für Vibrationen und Gestaltung.
+  - Lucas Fassung für alles aus der Liste oben.
+  - Nicht pauschal eine Seite übernehmen.
+- Danach prüfen:
+  - Simulator startet.
+  - Live und Demo laufen.
+  - Netzplan zoomt.
+  - Die Uhr verbindet sich über die Bridge, vibriert und spricht.
+- `_to_delete/` und `.DS_Store` gehören nicht ins Repo.

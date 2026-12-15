@@ -1,0 +1,122 @@
+# ÖPNV-Begleiter Simulator
+
+> **Feedback-Version** (Branch `feedback-version`): reduziert für Tests mit anderen Gruppen. Nur Uhr, Start- und Zielfeld,
+> Start/Pause, Abbrechen, Tempo und ein Knopf für den Ton. Kein Kopfbereich (Farben/Schriftgröße), keine Stimmauswahl,
+> kein Protokoll, kein Senden-Knopf: Start und Ziel werden übernommen, sobald ein Haltestellenname vollständig dasteht
+> (Vorschlag gewählt oder ausgetippt), mit Enter oder beim Verlassen des Feldes. Alles passt ohne Scrollen auf eine Seite
+> (ab ca. 1280 × 720). Das Protokoll läuft im Hintergrund weiter (`S.log` in der Browser-Konsole).
+>
+> Gestaltung: Die Uhr ist als schwarzer Umriss gezeichnet (rundes Gehäuse, schmaler Rand um das Display), die zwei Tasten
+> sitzen links (Info) und rechts (Spracheingabe). Jeder Vibrationsimpuls schickt einen Kreis (Umriss wie die Uhr) nach außen,
+> wie ein Tropfen im Wasser: dreimal kurz vibrieren = drei Kreise. Startbildschirm: Glocke (Notfall) oben,
+> Info links unten, Sprechen rechts unten, passend zu den Tasten. Typografie: eine
+> Schrift, zwei Größen (16 px, 22 px nur für die Ansage), Bold nur für die Ansage; alle Bedienelemente 44 px hoch, 8-px-Raster.
+
+Prototyp für Service Design II: Eine Fahrt mit der Münchner U2 und U3 (inklusive Umstieg) durchspielen und sehen, was die Smartwatch anzeigt und wann sie vibriert. Das Ziel wird per Mikrofon gesagt (oder getippt), die Antworten der Uhr werden vorgelesen.
+
+## Starten
+
+Im Terminal in diesem Ordner:
+
+```
+npx serve
+```
+
+Dann im Browser die angezeigte Adresse öffnen (meist http://localhost:3000).
+Alternativ: `npm start`.
+
+## Bedienung
+
+- **Haltestelle wählen:** Solange die Simulation gestoppt ist, in der Liste „Starthaltestelle“ wählen oder auf der Karte anklicken.
+- **Ziel eingeben:** rechte Uhr-Taste gedrückt halten und das Ziel sagen (z. B. „Obersendling“ oder „Ich will zum Marienplatz“). Alternativ ins Feld „Zielhaltestelle“ über der Karte tippen.
+- **Start / Pause / Abbrechen:** oben rechts. „Abbrechen“ bricht alles ab: Fahrt, Ziel, Notruf, Zuhören, Ansage und Vibration; die Person steht wieder an der Starthaltestelle und man kann die Haltestelle wechseln.
+- **Linke Uhr-Taste – Info:** Abfahrt und Gleis an der Haltestelle, nächste Haltestelle während der Fahrt.
+- **Rechte Uhr-Taste – Spracheingabe:** gedrückt halten, Ziel sagen, loslassen (wie ein Walkie-Talkie). Solange die Taste gedrückt ist, zeigt das Display das Mikrofon. Nur kurz angetippt → „Zum Sprechen Taste gedrückt halten.“ Per Tastatur: Enter startet, nochmal Enter beendet. Funktioniert in Chrome, Edge und Safari (Mikrofon erlauben). Ohne Spracherkennung springt der Cursor ins Textfeld, dann tippt der Wizard, was die Person sagt.
+- **Notfall:** beide Tasten zusammen gedrückt halten (ca. 1 s). Mit der Maus: Shift gedrückt halten und eine Taste halten. Im Simulator auch: Knopf „Notfall halten“ über der Uhr gedrückt halten (der rote Ring um die Uhr füllt sich). Jeder Tastendruck bricht einen laufenden Notruf ab.
+- **Ton an/aus und Stimme:** unter der Uhr im Bereich „Ton und Stimme“ (Simulator-Einstellung). Bei „Ton aus“ stehen die Antworten weiter im Log mit „(stumm)“.
+- **Display:** runder Screen, 1:1 nach den Figma-Frames „Ready for dev“ (Datei UI-Watch): Idle, Einsteigen und Umsteigen in Linienfarbe (U2 rot, U3 orange), Umsteigen bzw. Aussteigen in der Bahn mit Zahl der Stationen, Aussteigen, Ohr bei einer Antwort der Uhr, Mikrofon bei der Spracheingabe, SOS beim Notfall (SOS und Glocke etwas kleiner als in Figma). Grafiken liegen in `assets/watch/`.
+- **Vibration:** wenn die richtige Bahn einfährt (einsteigen) und eine Station vor dem Umstieg bzw. dem Ziel (aussteigen), dazu Bestätigung, Fehler und einmal „Ansage kommt“ vor der Umstiegs-Info. Nur 5 Muster, siehe unten.
+- **Umsteigen:** Liegt das Ziel auf der anderen Linie, plant die Uhr den Umstieg an Scheidplatz oder Sendlinger Tor. Nach dem Aussteigen sagt die Uhr Anschluss, Richtung, Gleis und Besonderheiten der Haltestelle (z. B. „Rolltreppe nach oben“), auch auf Info. Fährt die Anschlussbahn ein, während diese Umstiegsansage noch läuft, gilt sie als verpasst (die Person ist noch auf dem Weg): keine Einsteige-Ansage, erst die nächste Bahn wird angesagt.
+- **Richtung:** wird immer über die Endhaltestelle angesagt („U3 Richtung Fürstenried West, Gleis 2“) – beim Speichern des Ziels, auf Info, wenn die richtige Bahn einfährt und beim Umsteigen.
+- **Besondere Infos an Haltestellen:** `STATION_INFO` oben in `app.js` (Beispieldaten, vor Ort prüfen): der Weg zum Anschluss (z. B. „Rolltreppe nach unten“) und auf welcher Seite das Gleis liegt. Annahme: Die Person läuft immer rechts. Die Uhr sagt deshalb „Dein Gleis ist rechts, du bist richtig“ oder „Dein Gleis ist links, wechsle auf die linke Seite“. Das kommt beim Umsteigen und schon beim Einsteigen (bei „Ziel gespeichert“ und auf Info); für Haltestellen ohne eigenen Eintrag gilt als Beispiel: Richtung zur zweiten Endhaltestelle rechts, Gegenrichtung links.
+- **Fehler auslösen (Wizard):** In der Präsentationsversion ausgeblendet (in `index.html` bei `errBtn` das Attribut `hidden` entfernen). Der Knopf zeigt an, welcher Fehler gerade möglich ist:
+  „falsche Bahn“ (fremde Bahn hält am Bahnsteig), „Ausstieg verpassen“ (Bahn hält an der Umsteige-/Zielhaltestelle, ca. 6 s bei 1×)
+  und „zu früh aussteigen“ (Bahn hält an einer anderen Haltestelle). Die Uhr warnt und leitet die Person danach zum Ziel.
+- **Log:** alle Tastendrücke, Eingaben, Ausgaben der Uhr, Durchsagen und Vibrationen.
+
+## Barrierefreiheit (Präsentationsversion)
+
+Ziel ist WCAG 2.2 Stufe AA (Grundlage für EN 301 549 / BITV). Umgesetzt:
+
+- **Sehen:** Text mindestens 4,5:1 (gemessen 5,8:1 oder besser; Ausnahme: große weiße „U3“ auf Orange mit 3,1:1, für große Schrift zulässig), Grundschrift 18 px, Schrift Atkinson Hyperlegible. Oben wählbar: Farben (Automatisch, Hell, Dunkel, Hoher Kontrast) und Schriftgröße. Zoom und schmale Fenster ohne Querscrollen (außer der Karte).
+- **Nicht nur Farbe:** Linien haben Namen, Züge eine Ziffer, Zustände immer auch Text.
+- **Zwei Sinne:** Jede Ansage steht als Text da. Jede Vibration wird als Text und Balkenmuster gezeigt.
+- **Tastatur:** alles bedienbar, sichtbarer Fokus, Sprunglink. Starthaltestelle als Liste statt nur auf der Karte, Notfall auch als Knopf.
+- **Screenreader:** Überschriften, Bereiche, Statusmeldungen. Ton ausschalten, damit nicht zwei Stimmen sprechen.
+- **Bewegung:** Vibration blitzt nicht, „Bewegung reduzieren“ wird beachtet. Tempo 0,5× und Pause geben mehr Zeit.
+- **Fehler:** Meldung am Eingabefeld mit Vorschlag.
+
+Offen: Test mit echten Screenreadern (VoiceOver, NVDA) und mit blinden und sehbehinderten Personen. Die Wear-OS-App wurde dabei nicht verändert.
+
+## Sprachausgabe
+
+Gesprochen wird auf Abruf (Antworten auf die Tasten, auf die Zieleingabe und beim Notfall) und automatisch eine Station
+vor dem Umsteigen bzw. Aussteigen („Nächster Halt: Sendlinger Tor. Dort umsteigen in die U2 Richtung Messestadt Ost.“ /
+„Nächster Halt: Obersendling. Dort aussteigen.“). Die Ansagen sind bewusst kurz.
+
+- Beim Start ist die Sprache **an**; Knopf „Ton“ unter der Uhr schaltet sie aus.
+- Stimme: **Thorsten** (Piper-Modell `de_DE-thorsten-medium`, Aufnahmen CC0). Jeder Satz wird live im Browser erzeugt, ohne Internet; Modell und WebAssembly-Dateien liegen in `assets/tts/` (ca. 100 MB, lädt beim Start in etwa 1 s). Bis das Modell geladen ist, spricht die Systemstimme.
+- Im Auswahlfeld daneben sind auch die deutschen Systemstimmen wählbar (Premium/Enhanced/Natural vor Google vor Standard).
+- Abkürzungen werden ausgeschrieben („St.-Martins-Platz“ → „Sankt-Martins-Platz“). Während die Uhr zuhört, spricht sie nicht.
+- Echte Uhr verbunden → die Uhr spricht.
+- Keine Uhr (oder die Uhr hat keine deutsche Stimme) → der Mac spricht.
+- Thorsten auf der Uhr: siehe `uhr/ANLEITUNG.md` (eigene Sprachausgabe-App für die Uhr, wird mitinstalliert).
+
+Sprache, Tempo und Tonhöhe: `SPEECH` in `app.js`.
+
+## Vibrationsmuster
+
+Die gezeichnete Uhr wackelt im Rhythmus des Musters. Ist eine echte Uhr verbunden, vibriert sie mit.
+Muster = `[vibrieren, Pause, vibrieren, …]` in Millisekunden, einstellbar oben in `app.js` (`PATTERNS`).
+
+| Muster | Wann | Art | Werte (ms) |
+|---|---|---|---|
+| Einsteigen / Aussteigen | richtige Bahn fährt ein; eine Station vor dem Umstieg und vor dem Ziel (ein gemeinsames Muster, kein eigenes Umsteigen-Muster) | 3× hintereinander, dann Ruhe | 200, 100, 200, 100, 200, Pause 900 |
+| Notfall | beide Tasten bzw. Notfall-Knopf gehalten, bis eine Taste gedrückt wird | Schleife | 1000, 500 (wie ein Anruf) |
+| Bestätigung | Ziel erfasst (1× kurz) | einmal | 150 |
+| Fehler | Eingabe falsch, nicht verstanden, nur angetippt, falsche Bahn (2× kurz) | einmal | 100, 120, 100 |
+| Ansage kommt | nur einmal nach dem Aussteigen am Umstieg, danach 0,7 s Pause und die Umstiegs-Info | einmal | 250 |
+
+Keine Vibration bei der Info-Taste und beim Drücken der Spracheingabe (man drückt bewusst), keine Bestätigung nach dem
+Einsteigen und am Ziel. Bei Pause stoppt die Vibration (außer Notfall). „Ansage kommt“ gibt es nur bei eingeschaltetem Ton.
+
+**Ohr-Screen:** nur, solange das Display sonst nichts zeigt (Start, Fehler bei der Eingabe) und bei „Ziel gespeichert“.
+Steht schon Linie, Farbe oder Zahl drauf (z. B. Info am Bahnsteig), bleibt der Screen.
+
+## Mit echter Uhr (Wear OS)
+
+Alles Nötige liegt im Ordner `uhr/`: fertige Uhr-App, Bridge und zwei Doppelklick-Skripte.
+Schritt-für-Schritt-Anleitung: [uhr/ANLEITUNG.md](uhr/ANLEITUNG.md).
+
+Kurz: einmal `uhr/Uhr-installieren.command`, danach bei jedem Test `uhr/Simulator-starten.command`
+doppelklicken und auf der Uhr die App „WoZ Watch“ öffnen. Die Uhr findet den Mac im WLAN von selbst.
+
+Tasten der echten Uhr: Die Uhr-App ist noch auf dem Stand mit drei Tasten und meldet nur „gedrückt“ oder „1,2 s gehalten“
+(kein Loslassen, keine zwei Tasten gleichzeitig). Der Simulator ordnet das deshalb so zu:
+
+| Uhr | kurz drücken | halten |
+|---|---|---|
+| obere Taste | Info | Info |
+| untere Taste | Spracheingabe starten, nochmal drücken = beenden | Notfall |
+| Display antippen | wie untere Taste kurz | wie untere Taste kurz |
+
+Halten und Sprechen wie im Simulator sowie Notfall mit beiden Tasten brauchen ein Update der Uhr-App (`uhr/app/`).
+
+## Dateien
+
+- `index.html` – Aufbau der Seite
+- `style.css` – Gestaltung
+- `app.js` – Simulation und Logik (Zeiten und Takt oben in der Datei einstellbar)
+- `uhr/` – alles für die echte Uhr (siehe oben)
+
+Takt, Fahrzeiten und Gleise sind Beispieldaten.

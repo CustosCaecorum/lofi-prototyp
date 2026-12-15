@@ -1,0 +1,177 @@
+/* ÖPNV-Begleiter – Feedback-Version
+ * Links die Uhr, rechts Start/Ziel und Karte. Alles auf einer Seite, ohne Scrollen.
+ * Typografie bewusst knapp: eine Schrift, zwei Größen (16 px, 22 px für die Ansage), zwei Schnitte
+ * (Regular, Bold nur für die Ansage und die Linienschilder). Raster: 8 px, Bedienelemente 44 px hoch. */
+
+:root {
+  --bg: #F5F5F4;
+  --surface: #FFFFFF;
+  --soft: #F0F0EF;
+  --fg: #1A1A1A;
+  --muted: #555555;
+  --line: #D6D6D4;
+  --ctl: #6B6B6B;
+  --u2: #C4122F;  --on-u2: #FFFFFF;
+  --u3: #EC6B1D;  --on-u3: #FFFFFF;
+  --train-u3: #000000;
+  --danger: #B3141F;
+  --focus: #1A1A1A;
+  --font: "Atkinson Hyperlegible", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-watch: "Neue Haas Grotesk Display Pro", "NeueHaasDisplay", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --fs: 1rem;          /* alles */
+  --fs-l: 1.375rem;    /* nur die Ansage der Uhr */
+  --u: .5rem;          /* Rasterschritt 8 px */
+  --h: 2.75rem;        /* Höhe aller Bedienelemente */
+  --leftw: 32rem;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111; --surface: #1C1C1C; --soft: #222; --fg: #F2F2F2; --muted: #BDBDBD; --line: #3A3A3A; --ctl: #919191;
+    --u2: #FF5F75; --on-u2: #000; --u3: #FF8A3D; --on-u3: #000; --danger: #FF8A8A; --focus: #F2F2F2; color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 400 var(--fs)/1.4 var(--font); }
+p { margin: 0; }
+button, input, select { font: inherit; color: inherit; }
+.sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+
+/* ---------- Grundgerüst ---------- */
+.app { display: grid; grid-template-columns: minmax(0, var(--leftw)) minmax(0, 1fr); gap: calc(var(--u) * 2); padding: calc(var(--u) * 2); height: 100vh; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: calc(var(--u) * 1.5); padding: calc(var(--u) * 3); min-width: 0; min-height: 0;
+        display: flex; flex-direction: column; gap: calc(var(--u) * 2); }
+.row { display: flex; align-items: center; gap: var(--u); min-height: var(--h); }
+.note { color: var(--muted); min-width: 0; }
+.row .note { flex: 1 1 auto; }
+.error { color: var(--danger); }
+.error:empty { display: none; }
+
+/* ---------- Bedienelemente: alle gleich hoch, gleiche Schrift ---------- */
+.btn, input, select { height: var(--h); border: 2px solid var(--ctl); border-radius: var(--u); background: var(--surface); }
+.btn { padding: 0 calc(var(--u) * 2); cursor: pointer; display: inline-flex; align-items: center; gap: var(--u); white-space: nowrap; }
+.btn:hover { border-color: var(--fg); }
+.btn.primary { background: var(--fg); border-color: var(--fg); color: var(--surface); }
+.btn.danger { border-color: var(--danger); color: var(--danger); }
+.btn.danger.active { background: var(--danger); color: var(--surface); }
+/* Notfall halten: Knopf füllt sich von links, gleichzeitig mit dem roten Ring um die Uhr */
+.btn.danger { background-image: linear-gradient(90deg, color-mix(in srgb, var(--danger) 25%, transparent) calc(var(--p) * 1%), transparent 0); }
+.btn.danger.holding { animation: fill .95s linear .25s forwards; }
+.btn[aria-pressed="true"] { background: var(--soft); border-color: var(--fg); }
+.btn[aria-pressed="true"]::before { content: "✓" / ""; }
+.btn[hidden] { display: none; }
+.play svg { width: 1.25rem; height: 1.25rem; fill: currentColor; }
+input { padding: 0 var(--u); width: 10rem; }
+select { padding: 0 var(--u); }
+input:disabled { border-style: dashed; color: var(--muted); }
+input[aria-invalid="true"] { border-color: var(--danger); }
+
+/* ---------- Uhr ---------- */
+.watchcard { background: var(--soft); overflow: hidden; }
+/* --w = Durchmesser des Displays in px. app.js passt ihn an die freie Fläche an; alles an der Uhr ist ein Vielfaches davon. */
+.stage { --w: 300; flex: 1 1 auto; min-height: 0; position: relative; overflow: hidden; margin: 0 calc(var(--u) * -3);
+         display: flex; align-items: center; justify-content: center; }
+.watch { --k: calc(var(--w) / 416); position: relative; z-index: 1; width: calc(var(--w) * 1px); height: calc(var(--w) * 1px);
+         color: var(--fg); }
+
+/* Vibration: pro Impuls drei Kreise, die von der Uhr nach außen laufen (wie ein Tropfen im Wasser), Umriss wie die Uhr */
+.rings { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.rings i { position: absolute; left: 50%; top: 50%; border-radius: 50%; border: 5px solid var(--fg); transform: translate(-50%, -50%); opacity: 0; will-change: transform, opacity; }
+
+/* Uhr als Umriss: Gehäuse mit schmalem weißem Rand, das Display füllt es fast ganz */
+.body { position: absolute; inset: 0; z-index: 1; }
+.bezel { position: absolute; inset: calc(var(--w) * -.045px); border-radius: 50%; border: 3px solid var(--fg); background: var(--surface); }
+.case { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; }
+.screen { width: 100%; height: 100%; border-radius: 50%; background: #000; position: relative; overflow: hidden; }
+.watch.vib .body { animation: buzz .09s linear infinite; }
+@keyframes buzz { 25% { transform: translate(-2px, 1px) rotate(-.6deg); } 50% { transform: translate(2px, -1px) rotate(.6deg); } 75% { transform: translate(-1px, -1px) rotate(-.3deg); } }
+
+/* Notfall halten: roter Ring füllt sich */
+@property --p { syntax: '<number>'; inherits: false; initial-value: 0; }
+.ring { position: absolute; z-index: 2; inset: calc(var(--w) * -.1px); border-radius: 50%; padding: 6px; pointer-events: none; opacity: 0;
+        background: conic-gradient(var(--danger) calc(var(--p) * 1%), transparent 0);
+        -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+        mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude; }
+.watch.holding .ring { opacity: 1; animation: fill .95s linear .25s forwards; }
+@keyframes fill { to { --p: 100; } }
+
+/* Zwei Tasten links und rechts am Gehäuse, nur als Umriss */
+.sidebtn { position: absolute; z-index: 0; width: calc(var(--w) * .1px); height: calc(var(--w) * .3px); top: calc(var(--w) * .35px);
+           border: 3px solid var(--fg); border-radius: 999px; background: var(--surface); padding: 0; cursor: pointer; touch-action: none; }
+.sidebtn::after { content: ""; position: absolute; inset: -8px -10px; }
+.sidebtn.b1 { left: calc(var(--w) * -.115px); }
+.sidebtn.b3 { left: calc(var(--w) * 1.015px); }
+.sidebtn:hover { background: var(--soft); }
+.sidebtn:active, .sidebtn.down { background: var(--fg); }
+/* Beschriftung unter der Taste, nach außen gerückt, damit sie das Gehäuse nicht berührt */
+.btnlabel { position: absolute; z-index: 3; top: calc(var(--w) * .76px); pointer-events: none; line-height: 1.375;
+            background: var(--soft); border-radius: var(--u); padding: 0 calc(var(--u) / 2); }
+.btnlabel.l1 { right: calc(var(--w) * 1.0px); text-align: right; }
+.btnlabel.l3 { left: calc(var(--w) * 1.0px); text-align: left; }
+
+/* Figma-Screens (416 × 416), auf die Displaygröße skaliert */
+.face { position: absolute; left: 0; top: 0; width: 416px; height: 416px; border-radius: 999px; overflow: hidden;
+        background: #000; color: #fff; transform-origin: 0 0; transform: scale(var(--k)); }
+.face img { position: absolute; display: block; max-width: none; }
+.face img.full { left: 0; top: 0; width: 416px; height: 416px; }
+.face .t { position: absolute; font-family: var(--font-watch); font-weight: 700; line-height: normal; white-space: nowrap; color: #fff; }
+.face .line { left: 99px; top: 177px; font-size: 160px; }
+.face .i-einsteigen { left: 121px; top: 43px; width: 161px; height: 144px; }
+.face .i-umsteigen { left: 143px; top: 62px; width: 129px; height: 115px; }
+.face .i-umsteigen-klein { left: 91px; top: 68px; width: 99px; height: 88px; }
+.face .num-top { left: 208px; top: 46px; font-size: 116px; }
+.face .i-aussteigen { left: 112px; top: 37px; width: 191px; height: 236px; }
+.face .num-bottom { left: 0; width: 416px; text-align: center; top: 273px; font-size: 96px; }
+.face.sos { border: 24px solid #C1121C; }
+.face .sos-text { left: 0; width: 368px; text-align: center; top: 178px; font-size: 108px; }
+.face .i-notfall { left: 108px; top: 50px; width: 152px; height: 120px; }
+
+/* Vibration als Text und Balken, Ansage der Uhr */
+.vibtext { flex: 0 0 12rem; }
+.vibbars { position: relative; flex: 1 1 auto; display: flex; align-items: center; height: var(--h); }
+.vibbars i { height: .75rem; background: var(--fg); border-radius: .25rem; min-width: 4px; }
+.vibbars i.pause { height: 2px; background: var(--ctl); }
+.vibbars b { position: absolute; top: .5rem; bottom: .5rem; width: 3px; background: var(--danger); }
+.output { font-size: var(--fs-l); font-weight: 700; line-height: 1.3; min-height: 2.6em; overflow-wrap: anywhere; }
+
+/* ---------- Rechts: Start, Ziel, Steuerung, Karte ---------- */
+.field { display: inline-flex; align-items: center; gap: var(--u); }
+.controls { margin-left: auto; display: inline-flex; align-items: center; gap: var(--u); }
+/* Karte füllt die restliche Fläche. Absolut positioniert, weil Safari Prozent-Höhen in Flex-Elementen nicht auflöst. */
+.mapbox { flex: 1 1 auto; min-height: 0; position: relative; }
+svg.map { position: absolute; inset: 0; width: 100%; height: 100%; font-family: var(--font); }
+.route { fill: none; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; }
+.route.U2 { stroke: var(--u2); } .route.U3 { stroke: var(--u3); }
+.st { fill: var(--surface); stroke: var(--fg); stroke-width: 2.5; }
+.st.ic { stroke-width: 4; }
+.lbl { fill: var(--fg); font-size: 20px; }
+.sg .hit { fill: transparent; }
+.map.pick .sg { cursor: pointer; }
+.map.pick .sg:hover .lbl { text-decoration: underline; }
+.sg.dest .st { fill: var(--fg); }
+.flag rect { fill: var(--fg); }
+.flag text { fill: var(--surface); font-size: 14px; }
+.endlb.U2 rect, .train.U2 circle.body { fill: var(--u2); } .endlb.U3 rect, .train.U3 circle.body { fill: var(--u3); }
+.endlb text { font-size: 26px; font-weight: 700; } .train text { font-size: 14px; }
+.U2 text { fill: var(--on-u2); } .U3 text { fill: var(--on-u3); } .train.U3 text { fill: var(--train-u3); }
+.train circle.body { stroke: var(--surface); stroke-width: 2; }
+.train.mine circle.body { stroke: var(--fg); stroke-width: 5; r: 13px; }
+.person .bg { fill: var(--fg); stroke: var(--surface); stroke-width: 2; }
+.person .fig { fill: var(--surface); }
+
+/* ---------- Größen je nach Fenster ---------- */
+@media (max-height: 48em) { .card { gap: var(--u); } }
+@media (max-width: 80em) { :root { --leftw: 29rem; } input { width: 9rem; } }
+@media (max-width: 63.99em) {
+  .app { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .stage { height: 30rem; flex: none; }
+  .mapbox { flex: none; overflow-x: auto; }
+  svg.map { position: static; width: 46rem; max-width: none; height: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .watch.vib .body { animation: none; }
+  .vibbars b { display: none; }
+}
+@media (forced-colors: active) { .face, .route, .st, .train circle.body, .endlb rect, .vibbars i { forced-color-adjust: none; } }

@@ -1,0 +1,310 @@
+/* ÖPNV-Begleiter – Präsentationsversion
+ * Links Uhr / Ansage / Eingabe, rechts Karte. Alle Größen in rem, damit Zoom und „Schriftgröße“ wirken.
+ * Kontraste: Text mindestens 4,5:1, Bedienelemente und Grafik mindestens 3:1 (WCAG 2.2 AA). */
+@property --p { syntax: '<number>'; inherits: false; initial-value: 0; }
+
+:root {
+  --bg: #F5F5F4;
+  --surface: #FFFFFF;
+  --soft: #F0F0F0;
+  --fg: #1A1A1A;
+  --muted: #4A4A4A;
+  --line: #D0D0CE;        /* nur Zierlinie */
+  --ctl: #6B6B6B;         /* Rahmen von Bedienelementen, mind. 3:1 */
+  --accent: #1F1F1F;
+  --on-accent: #FFFFFF;
+  --top: #FFFFFF;
+  --on-top: #1A1A1A;
+  /* Linienfarben der MVG. Weiß auf Orange/Grün/Ocker nur ca. 3:1, deshalb nur für große fette Schrift;
+     in den kleinen Zug-Kreisen steht dort schwarze Schrift. U7 und U8 sind zweifarbig (--u7b, --u8b). */
+  --u1: #52822F;  --on-u1: #FFFFFF;
+  --u2: #C4122F;  --on-u2: #FFFFFF;
+  --u3: #EC6B1D;  --on-u3: #FFFFFF;
+  --u4: #00A984;  --on-u4: #FFFFFF;
+  --u5: #BC7A00;  --on-u5: #FFFFFF;
+  --u6: #0065B0;  --on-u6: #FFFFFF;
+  --u7: var(--u1); --u7b: var(--u2); --on-u7: var(--on-u1);
+  --u8: var(--u2); --u8b: var(--u3); --on-u8: var(--on-u2);
+  --train-u3: #000000; --train-u4: #000000; --train-u5: #000000;
+  --vib: #9A3D00;
+  --danger: #B3141F;
+  --on-danger: #FFFFFF;
+  --zz: #B07A00;
+  --focus: #1A1A1A;
+  --font: "Atkinson Hyperlegible", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-watch: "Neue Haas Grotesk Display Pro", "NeueHaasDisplay", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme="contrast"]) {
+    --bg: #111; --surface: #1C1C1C; --soft: #262626; --fg: #F4F4F4; --muted: #C4C4C4; --line: #404040; --ctl: #919191; --top: #1C1C1C; --on-top: #F4F4F4;
+    --accent: #F4F4F4; --on-accent: #111; --u2: #FF5F75; --on-u2: #000; --u3: #FF8A3D; --on-u3: #000;
+    --u1: #7CC35A; --on-u1: #000; --u4: #33D1A8; --on-u4: #000; --u5: #E6A23A; --on-u5: #000; --u6: #5AA7F0; --on-u6: #000;
+    --vib: #FFB27A; --danger: #FF8A8A; --on-danger: #000; --zz: #FFD21F; --focus: #FFD21F; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111; --surface: #1C1C1C; --soft: #262626; --fg: #F4F4F4; --muted: #C4C4C4; --line: #404040; --ctl: #919191; --top: #1C1C1C; --on-top: #F4F4F4;
+  --accent: #F4F4F4; --on-accent: #111; --u2: #FF5F75; --on-u2: #000; --u3: #FF8A3D; --on-u3: #000;
+  --u1: #7CC35A; --on-u1: #000; --u4: #33D1A8; --on-u4: #000; --u5: #E6A23A; --on-u5: #000; --u6: #5AA7F0; --on-u6: #000;
+  --vib: #FFB27A; --danger: #FF8A8A; --on-danger: #000; --zz: #FFD21F; --focus: #FFD21F; color-scheme: dark;
+}
+:root[data-theme="contrast"] {
+  --bg: #000; --surface: #000; --soft: #000; --fg: #FFF; --muted: #FFF; --line: #FFF; --ctl: #FFF;
+  --accent: #FFE14D; --on-accent: #000; --top: #000; --on-top: #FFF; --u2: #FF7A8C; --on-u2: #000; --u3: #FFA057; --on-u3: #000;
+  --u1: #8FE06A; --on-u1: #000; --u4: #4DF0C4; --on-u4: #000; --u5: #FFC14D; --on-u5: #000; --u6: #7DBDFF; --on-u6: #000;
+  --vib: #FFE14D; --danger: #FF9C9C; --on-danger: #000; --zz: #FFE14D; --focus: #00E5FF; color-scheme: dark;
+}
+:root[data-size="125"] { font-size: 125%; }
+:root[data-size="150"] { font-size: 150%; }
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 1.125rem; line-height: 1.5; }
+h1, h2, p { margin: 0; }
+h2 { font-size: 1.25rem; line-height: 1.25; }
+button, input, select { font: inherit; color: inherit; }
+.sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip { position: absolute; left: 1rem; top: -6rem; z-index: 10; background: #fff; color: #1A1A1A; border: 3px solid #1A1A1A; padding: .75rem 1.25rem; font-weight: 700; }
+.skip:focus { top: .5rem; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+main:focus { outline: none; }
+
+/* Kopf */
+.top { background: var(--top); color: var(--on-top); border-bottom: 1px solid var(--line); padding: 1rem 1.5rem; display: flex; flex-wrap: wrap; gap: .75rem 2rem; justify-content: space-between; align-items: center; }
+:root[data-theme="contrast"] .top { border-bottom: 2px solid #fff; }
+.top h1 { font-size: 2rem; line-height: 1.1; }
+.view { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+
+/* Grundgerüst */
+.app { display: grid; grid-template-columns: minmax(0, 29rem) minmax(0, 1fr); gap: 1rem; padding: 1rem 1.5rem; align-items: start; max-width: 120rem; margin: 0 auto; }
+.left { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: .75rem; padding: 1rem 1.25rem; min-width: 0; }
+.cardhead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .25rem 1rem; }
+label { font-weight: 700; }
+.view label, .controls label, .soundrow label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; }
+.help { color: var(--muted); font-size: 1rem; margin-top: .375rem; }
+.error { color: var(--danger); font-weight: 700; }
+.error:empty { display: none; }
+
+/* Bedienelemente: mindestens 44 px hoch */
+.btn, input, select { min-height: 2.75rem; border: 2px solid var(--ctl); border-radius: .5rem; background: var(--surface); }
+input { padding: .375rem .75rem; } select { padding: .375rem .5rem; max-width: 100%; }
+.btn { padding: .375rem 1rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: .5rem; }
+.btn[hidden] { display: none; }
+.btn:hover { border-color: var(--fg); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.primary:hover { border-color: var(--fg); }
+.btn.danger { border-color: var(--danger); color: var(--danger); }
+.btn.danger.active { background: var(--danger); color: var(--on-danger); }
+/* Notfall halten: Knopf füllt sich von links, gleichzeitig mit dem roten Ring um die Uhr */
+.btn.danger { background-image: linear-gradient(90deg, color-mix(in srgb, var(--danger) 25%, transparent) calc(var(--p) * 1%), transparent 0); }
+.btn.danger.holding { animation: fill .95s linear .25s forwards; }
+.btn.err { border-color: var(--danger); color: var(--danger); min-width: 15.5rem; }
+.btn[aria-disabled="true"] { border-style: dashed; border-color: var(--ctl); color: var(--muted); cursor: not-allowed; }
+.btn[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); }
+.btn[aria-pressed="true"]::before { content: "✓" / ""; }
+select:disabled { border-style: dashed; color: var(--muted); opacity: 1; cursor: not-allowed; }
+input[aria-invalid="true"] { border-color: var(--danger); border-width: 3px; }
+.play svg { width: 1.25rem; height: 1.25rem; fill: currentColor; }
+
+/* Uhr */
+.watchcard { background: var(--soft); display: flex; flex-direction: column; gap: 1rem; }
+/* Gerät wählen: Smartwatch / Smartphone */
+.modes { display: inline-flex; border: 2px solid var(--ctl); border-radius: .5rem; overflow: hidden; margin-left: auto; }
+.mode { min-height: 2.5rem; padding: .25rem .875rem; border: 0; background: var(--surface); font-weight: 700; cursor: pointer; }
+.mode + .mode { border-left: 2px solid var(--ctl); }
+.mode[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.cardhead .bridgestatus { flex-basis: 100%; }
+.bridgestatus[hidden] { display: none; }
+.bridgestatus { font-size: 1rem; color: var(--muted); display: flex; align-items: center; gap: .5rem; }
+.bridgestatus::before { content: ""; width: .75rem; height: .75rem; border-radius: 50%; border: 2px solid currentColor; }
+.bridgestatus.on { color: var(--fg); font-weight: 700; }
+.bridgestatus.on::before { background: currentColor; }
+/* --w = Durchmesser des Displays in px. app.js passt ihn an die Breite der Spalte an; alles an der Uhr ist ein Vielfaches davon. */
+.stage { --w: 288; position: relative; overflow: hidden; margin: 0 -1.25rem; height: calc(var(--w) * 1.22px);
+         display: flex; align-items: center; justify-content: center; }
+.watch { --k: calc(var(--w) / 416); position: relative; z-index: 1; width: calc(var(--w) * 1px); height: calc(var(--w) * 1px); color: var(--fg); }
+/* Vibration: pro Impuls läuft ein Kreis von der Uhr nach außen (wie ein Tropfen im Wasser), Umriss wie die Uhr */
+.rings { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.rings i { position: absolute; left: 50%; top: 50%; border-radius: 50%; border: 5px solid var(--fg); transform: translate(-50%, -50%); opacity: 0; will-change: transform, opacity; }
+/* Uhr als Umriss: Gehäuse mit schmalem Rand, das Display füllt es fast ganz */
+.body { position: absolute; inset: 0; z-index: 1; }
+.bezel { position: absolute; inset: calc(var(--w) * -.045px); border-radius: 50%; border: 3px solid var(--fg); background: var(--surface); }
+.case { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; }
+.screen { width: 100%; height: 100%; border-radius: 50%; background: #000; position: relative; overflow: hidden; }
+/* Figma-Screens (416 × 416) */
+.face {
+  position: absolute; left: 0; top: 0; width: 416px; height: 416px; border-radius: 999px; overflow: hidden;
+  background: #000; color: #fff; transform-origin: 0 0; transform: scale(var(--k)); box-sizing: border-box;
+}
+.face img { position: absolute; display: block; max-width: none; }
+.face img.full { left: 0; top: 0; width: 416px; height: 416px; }
+.face .t { position: absolute; font-family: var(--font-watch); font-weight: 700; line-height: normal; white-space: nowrap; color: #fff; }
+.face .line { left: 99px; top: 177px; font-size: 160px; }
+.face .i-einsteigen { left: 121px; top: 43px; width: 161px; height: 144px; }
+.face .i-umsteigen { left: 143px; top: 62px; width: 129px; height: 115px; }
+/* Umsteigen in der Bahn: Pfeil und Zahl zusammen mittig (auch bei zweistelligen Zahlen) */
+.face .fzrow { position: absolute; left: 0; top: 46px; width: 416px; display: flex; justify-content: center; align-items: flex-start; gap: 18px; }
+.face .fzrow img, .face .fzrow .t { position: static; }
+.face .i-umsteigen-klein { width: 99px; height: 88px; margin-top: 22px; }
+.face .num-top { font-size: 116px; }
+.face .i-aussteigen { left: 112px; top: 37px; width: 191px; height: 236px; }
+.face .num-bottom { left: 0; width: 416px; text-align: center; top: 273px; font-size: 96px; }
+.face.sos { border: 24px solid #C1121C; }
+/* SOS und Glocke kleiner als im Figma-Frame (ca. 75 %), mittig */
+.face .sos-text { left: 0; width: 368px; text-align: center; top: 178px; font-size: 108px; }
+.face .i-notfall { left: 108px; top: 50px; width: 152px; height: 120px; }
+
+/* Zwei Tasten links und rechts am Gehäuse, nur als Umriss; ::after vergrößert die Trefferfläche */
+.sidebtn { position: absolute; z-index: 0; width: calc(var(--w) * .1px); height: calc(var(--w) * .3px); top: calc(var(--w) * .35px);
+           border: 3px solid var(--fg); border-radius: 999px; background: var(--surface); padding: 0; cursor: pointer; touch-action: none; }
+.sidebtn::after { content: ""; position: absolute; inset: -8px -10px; }
+.sidebtn.b1 { left: calc(var(--w) * -.115px); }
+.sidebtn.b3 { left: calc(var(--w) * 1.015px); }
+.sidebtn:hover { background: var(--soft); }
+.sidebtn:active, .sidebtn.down { background: var(--fg); }
+/* Beschriftung unter der Taste, nach außen gerückt, damit sie das Gehäuse nicht berührt */
+.btnlabel { position: absolute; z-index: 3; top: calc(var(--w) * .76px); pointer-events: none; font-size: 1rem; line-height: 1.375;
+            background: var(--soft); border-radius: .5rem; padding: 0 .25rem; }
+.btnlabel.l1 { right: calc(var(--w) * 1px); text-align: right; }
+.btnlabel.l3 { left: calc(var(--w) * 1px); text-align: left; }
+.ring {
+  position: absolute; z-index: 2; inset: calc(var(--w) * -.1px); border-radius: 50%; padding: 6px; pointer-events: none; opacity: 0;
+  background: conic-gradient(var(--danger) calc(var(--p) * 1%), transparent 0);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude;
+}
+.watch.holding .ring { opacity: 1; animation: fill .95s linear .25s forwards; }
+@keyframes fill { to { --p: 100; } }
+
+/* Vibration: Uhr wackelt im Rhythmus, dazu die Kreise hinter der Uhr */
+.watch.vib .body { animation: buzz .09s linear infinite; }
+@keyframes buzz { 25% { transform: translate(-2px,1px) rotate(-.6deg); } 50% { transform: translate(2px,-1px) rotate(.6deg); } 75% { transform: translate(-1px,-1px) rotate(-.3deg); } }
+.vibro { border-left: .375rem solid var(--ctl); padding-left: .75rem; }
+.vibro.on { border-color: var(--zz); }
+.vibtext { font-weight: 700; }
+.vibbars { position: relative; display: flex; align-items: center; height: 1.5rem; margin-top: .25rem; }
+.vibbars i { height: 1rem; background: var(--fg); border-radius: .25rem; min-width: 4px; }
+.vibbars i.pause { height: 2px; background: var(--ctl); }
+.vibbars b { position: absolute; top: 0; bottom: 0; width: 4px; background: var(--zz); box-shadow: 0 0 0 2px var(--soft); }
+
+.sosrow { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; border-top: 1px solid var(--line); padding-top: .75rem; }
+.sosnote { flex: 1 1 13rem; font-size: 1rem; }
+@media (hover: none) { .sosnote .mouse { display: none; } }
+
+/* Ansage */
+.outcard { border-left: .5rem solid var(--accent); }
+.output { font-size: 1.625rem; line-height: 1.3; font-weight: 700; min-height: 2.6em; margin-top: .25rem; overflow-wrap: anywhere; }
+
+/* Aufklappbare Bereiche */
+summary { cursor: pointer; min-height: 2.75rem; padding: .375rem 0; }
+summary h2 { display: inline; margin-left: .25rem; }
+.soundrow label { min-width: 0; max-width: 100%; } .soundrow select { width: 14rem; min-width: 0; }
+.soundrow { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: center; margin-top: .75rem; }
+.logcard .btn { margin: .75rem 0; }
+.log { list-style: none; margin: 0; padding: .25rem; overflow-y: auto; max-height: 22rem; font-size: 1rem; }
+.log li { display: grid; grid-template-columns: 3.25rem 6.5rem minmax(0, 1fr); gap: .5rem; padding: .25rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.log .time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.log .type { font-weight: 700; }
+.t-Uhr { color: var(--accent); } .t-Vibration { color: var(--vib); } .t-Notfall, .t-Test { color: var(--danger); }
+.t-Durchsage, .t-Bahnsteig, .t-System { color: var(--muted); }
+
+/* Karte */
+.mapcard { display: flex; flex-direction: column; gap: .75rem; }
+.maphead, .mapopts, .controls { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
+.maphead { justify-content: space-between; }
+.mapopts { align-items: flex-end; }
+.field { display: flex; flex-direction: column; gap: .125rem; min-width: 0; } .field.grow { flex: 1 1 14rem; }
+.lb { border-radius: .375rem; padding: .05rem .5rem; }
+.lb { background: var(--lc); color: var(--lc-on); }
+.lb.dual { background: linear-gradient(135deg, var(--lc) 55%, var(--lc2) 55%); }
+#lineBadges { display: inline-flex; flex-wrap: wrap; gap: .25rem; vertical-align: middle; align-items: center; }
+button.lb { font: inherit; font-weight: 700; border: 2px solid transparent; cursor: pointer; min-height: 2rem; min-width: 2.75rem; }
+button.lb:hover { border-color: var(--fg); }
+#lineBadges.filtered button.lb[aria-pressed="false"] { opacity: .35; }
+#lineBadges.filtered button.lb[aria-pressed="true"] { border-color: var(--fg); }
+.btn.small { min-height: 2rem; padding: .125rem .625rem; font-size: 1rem; }
+.mapbox { display: flex; justify-content: center; position: relative; }
+.mapzoom { position: absolute; top: .25rem; right: .25rem; z-index: 1; display: flex; flex-wrap: wrap; gap: .375rem; justify-content: flex-end; }
+.mapzoom .btn { min-width: 2.75rem; }
+svg.map { touch-action: none; cursor: grab; }
+svg.map.dragging { cursor: grabbing; }
+.sg.off:not(.here):not(.dest) { display: none; }   /* Linienfilter: andere Haltestellen ganz weg */
+.trips { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.trips[hidden] { display: none; }
+.trips .help { margin: 0; }
+.trips label { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.trips select { font-variant-numeric: tabular-nums; max-width: 100%; }
+label[hidden] { display: none !important; }
+.source { font-size: 1rem; color: var(--muted); margin: 0; }
+.source .est-note { display: none; }
+.live-on .source .est-note { display: inline; }
+svg.map { width: 100%; max-height: 60rem; font-family: var(--font); }
+.route { fill: none; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; }
+.route { stroke: var(--lc); }
+.route.dash { stroke: var(--lc2); stroke-dasharray: 12 12; stroke-linecap: butt; }   /* U7/U8: zweite Farbe gestrichelt */
+.st { fill: var(--surface); stroke: var(--fg); stroke-width: 2.5; }
+.st.ic { stroke-width: 4; }
+.lbl { fill: var(--fg); font-size: 20px; }
+.lbl.term, .lbl.ic { font-weight: 700; }
+.sg .hit { fill: transparent; }
+.map.pick .sg { cursor: pointer; }
+.map.pick .sg:hover .lbl { text-decoration: underline; font-weight: 700; }
+.sg.dest .lbl, .sg.here .lbl { fill: var(--accent); font-weight: 700; }
+.sg.dest .st { fill: var(--accent); stroke: var(--accent); }
+.flag rect { fill: var(--accent); }
+.flag.xfer rect { fill: var(--fg); }
+.flag text { fill: var(--on-accent); font-size: 14px; font-weight: 700; }
+.flag.xfer text { fill: var(--surface); }
+.endlb rect, .train circle.body { fill: var(--lc); } .endlb .half { fill: var(--lc2); }
+.endlb text { font-size: 26px; font-weight: 700; } .train text { font-size: 14px; font-weight: 700; }
+.endlb text { fill: var(--lc-on); } .train text { fill: var(--lc-train); }
+.train circle.body { stroke: var(--surface); stroke-width: 2; }
+.train.est circle.body { fill: var(--lc); stroke: var(--fg); stroke-width: 2.5; stroke-dasharray: 4 3; }   /* Live: Position geschätzt */
+.train.mine circle.body { stroke: var(--accent); stroke-width: 5; r: 13px; }
+.train.mine text { font-size: 15px; }
+.person .bg { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+.person .fig { fill: var(--on-accent); }
+
+/* Breite Fenster: Karte bleibt beim Scrollen der linken Spalte sichtbar und passt in die Höhe */
+@media (min-width: 64em) and (min-height: 45em) {
+  .mapcard { position: sticky; top: 1rem; height: calc(100vh - 2rem); min-height: 38rem; }
+  .mapbox { flex: 1; min-height: 0; }
+  svg.map { width: 100%; height: 100%; max-width: 100%; max-height: none; }
+}
+/* Schmale Fenster und starker Zoom: eine Spalte */
+@media (max-width: 63.99em) { .app { grid-template-columns: minmax(0, 1fr); padding: 1rem; } }
+:root[data-size="150"] .app { grid-template-columns: minmax(0, 1fr); }
+:root[data-size="150"] .mapcard { position: static; height: auto; }
+:root[data-size="150"] svg.map { width: 100%; height: auto; }
+@media (max-width: 34em) {
+  .top { padding: 1rem; }
+  .card { padding: .875rem; }
+  .stage { margin: 0 -.875rem; }
+  .log li { grid-template-columns: 3.25rem minmax(0, 1fr); } .log li span:last-child { grid-column: 1 / -1; }
+  .btn.err { min-width: 0; }
+  /* Karte bleibt lesbar und lässt sich seitlich schieben (zweidimensionale Inhalte sind von Reflow ausgenommen) */
+  .mapbox { display: block; overflow-x: auto; }
+  svg.map, :root[data-size="150"] svg.map { width: 46rem; max-width: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .watch.vib .body { animation: none; }
+  .vibbars b { display: none; }
+}
+@media (prefers-contrast: more) { :root { --line: var(--ctl); } }
+@media (forced-colors: active) {
+  .face, .route, .st, .train circle.body, .lb, .endlb rect, .sidebtn, .vibbars i { forced-color-adjust: none; }
+  .btn.primary, .btn[aria-pressed="true"] { border: 3px solid ButtonText; }
+}
+
+/* ---------- Smartphone im Simulator (Rahmen); die Screens selbst stehen in handy-screens.css ---------- */
+.stage.phone-mode { height: calc(var(--ph, 560) * 1px + 3rem); }
+.phone { --ph: 560; --kp: calc(var(--ph) / 874); position: relative; z-index: 1;
+         width: calc(var(--ph) * 402 / 874 * 1px); height: calc(var(--ph) * 1px); color: var(--fg); }
+.phone[hidden], .watch[hidden], .nfcrow[hidden] { display: none; }
+.pbody { position: absolute; inset: -12px; border: 3px solid var(--fg); border-radius: 44px; background: var(--surface); padding: 9px; }
+.pscreen { position: relative; width: 100%; height: 100%; border-radius: 34px; overflow: hidden; background: #FCFBF7; }
+.phone .ring { inset: -24px; border-radius: 56px; }
+.phone.holding .ring { opacity: 1; animation: fill .95s linear .25s forwards; }
+.phone.vib .pbody { animation: buzz .09s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .phone.vib .pbody { animation: none; } }
