@@ -20,24 +20,8 @@ const TIMEOUT_MS = 15000;
 const NETZ = new Function(fs.readFileSync(path.join(__dirname, '..', 'netz.js'), 'utf8') + ';return NETZ')();
 const STATIONS = [...new Set(Object.values(NETZ.lines).flatMap((l) => l.st))];
 
-// Bekannte Orte → nächste U-Bahn-Haltestelle (ein kleines Modell kennt München nicht gut genug)
-const ORTE = {
-  'Allianz Arena, Fußballstadion, FC Bayern': 'Fröttmaning',
-  'Olympiapark, Olympiastadion, Olympiahalle, BMW Welt, BMW Museum': 'Olympiazentrum',
-  'Englischer Garten, Chinesischer Turm, LMU, Uni München': 'Universität',
-  'Oktoberfest, Wiesn, Theresienwiese, Bavaria': 'Theresienwiese',
-  'Tierpark Hellabrunn, Zoo': 'Thalkirchen',
-  'Deutsches Museum': 'Fraunhoferstraße',
-  'Viktualienmarkt, Neues Rathaus, Frauenkirche, Innenstadt, Fußgängerzone': 'Marienplatz',
-  'Stachus, Karlsplatz': 'Karlsplatz (Stachus)',
-  'Hofgarten, Residenz, Feldherrnhalle': 'Odeonsplatz',
-  'Pinakotheken, TU München, Technische Universität': 'Theresienstraße',
-  'Königsplatz, Glyptothek, Lenbachhaus': 'Königsplatz',
-  'Hochschule München, HM, Lothstraße': 'Maillingerstraße',
-  'Messe München, ICM': 'Messestadt West',
-  'Klinikum Großhadern, Uniklinik': 'Klinikum Großhadern',
-  'Forschungszentrum Garching': 'Garching, Forschungszentrum',
-};
+// Bekannte Orte (Allianz Arena, Zoo …), Schlüsselwörter (Notfall, Abbrechen, Info) und häufige Fragen erledigt schon
+// der Simulator ohne KI (app.js: findOrt, ruleIntent, quickAnswer). Hier landet nur, was dort nicht passt.
 
 const SYSTEM = `Du bist die Sprachsteuerung einer Smartwatch, die blinde Menschen durch die Münchner U-Bahn begleitet.
 Die Person hat die Mikrofon-Taste gedrückt und etwas gesagt. Bestimme, was sie will, und antworte als JSON.
@@ -68,17 +52,6 @@ const SCHEMA = {
 
 // text = was die Person gesagt hat, kontext = Lage aus dem Simulator (Text, Zeile für Zeile)
 const norm = (t) => t.toLowerCase().replace(/ß/g, 'ss').replace(/[^a-zäöü0-9]+/g, ' ').trim();
-// Bekannter Ort im Satz? (fest zugeordnet, ohne KI)
-// Jedes Wort des Ortsnamens muss im Satz vorkommen; verglichen werden die ersten 6 Buchstaben,
-// damit auch gebeugte Formen passen („zum Englischen Garten“).
-function findOrt(text) {
-  const words = norm(text).split(' ');
-  const has = (w) => words.some((x) => (w.length <= 6 ? x === w : x.slice(0, 6) === w.slice(0, 6) && Math.abs(x.length - w.length) <= 2));
-  for (const [names, station] of Object.entries(ORTE)) {
-    for (const n of names.split(', ')) if (norm(n).split(' ').every(has)) return { ort: n, station };
-  }
-  return null;
-}
 // Kommt die Haltestelle im Gesagten vor? (ganzer Name oder ein langes Wort daraus)
 function mentioned(station, text) {
   const t = norm(text).replace(/ /g, ''), s = norm(station);
@@ -86,8 +59,6 @@ function mentioned(station, text) {
 }
 
 async function ask(text, kontext) {
-  const ort = findOrt(text);
-  if (ort) return { absicht: 'ziel', haltestelle: ort.station, antwort: '', ort: ort.ort };
   const body = {
     model: MODEL, stream: false, think: false, format: SCHEMA, keep_alive: '30m',
     options: { temperature: 0 },

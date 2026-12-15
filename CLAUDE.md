@@ -49,7 +49,7 @@ CSS), aber den Code drin lassen.
    - `uhr/Simulator-starten.command`.
    - `uhr/ANLEITUNG.md`.
 10. **KI-Assistent:** `uhr/assistent.js`, Pfad `/api/assistant` in der Bridge und in `app.js` `handleSpoken`,
-    `askAssistant`, `quickAnswer`, `cancelTrip`, `assistContext`. Regel: Die KI erkennt nur die Absicht, Fakten kommen
+    `askAssistant`, `quickAnswer`, `findOrt`/`ORTE`, `ruleIntent`/`KEYWORDS` (laufen auch online ohne KI), `cancelTrip`, `assistContext`. Regel: Die KI erkennt nur die Absicht, ihre freien Antworten werden nicht vorgelesen, Fakten kommen
     aus dem Simulator, sie löst nie selbst einen Notruf aus.
 11. **Benennung:** In sichtbaren Texten nie „Wizard of Oz“, „WoZ“ oder „Wizard“. Die Uhr-App heißt „Begleiter“.
 

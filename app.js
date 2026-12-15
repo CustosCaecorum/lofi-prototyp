@@ -750,9 +750,52 @@ function quickAnswer(text) {
   const countText = "Noch " + total + (total === 1 ? " Station" : " Stationen") + " bis " + S.dest + ".";
   return askTransfer ? xferText + " " + countText : countText + (xfers.length ? " " + xferText : "");
 }
+// Bekannte Orte → nächste U-Bahn-Haltestelle (fest zugeordnet, ohne KI)
+const ORTE = {
+  "Allianz Arena, Fußballstadion, FC Bayern": "Fröttmaning",
+  "Olympiapark, Olympiastadion, Olympiahalle, BMW Welt, BMW Museum": "Olympiazentrum",
+  "Englischer Garten, Chinesischer Turm, LMU, Uni München": "Universität",
+  "Oktoberfest, Wiesn, Bavaria": "Theresienwiese",
+  "Tierpark Hellabrunn, Tierpark, Zoo": "Thalkirchen",
+  "Deutsches Museum": "Fraunhoferstraße",
+  "Viktualienmarkt, Neues Rathaus, Frauenkirche, Innenstadt, Fußgängerzone": "Marienplatz",
+  "Stachus": "Karlsplatz (Stachus)",
+  "Hofgarten, Residenz, Feldherrnhalle": "Odeonsplatz",
+  "Pinakotheken, Pinakothek, TU München, Technische Universität": "Theresienstraße",
+  "Glyptothek, Lenbachhaus": "Königsplatz",
+  "Hochschule München, HM, Lothstraße": "Maillingerstraße",
+  "Messe München, Messe, ICM": "Messestadt West",
+  "Uniklinik Großhadern": "Klinikum Großhadern",
+  "Forschungszentrum Garching": "Garching, Forschungszentrum",
+};
+const normWords = t => t.toLowerCase().replace(/ß/g, "ss").replace(/[^a-zäöü0-9]+/g, " ").trim().split(" ");
+// Jedes Wort des Ortsnamens muss vorkommen; die ersten 6 Buchstaben reichen, damit gebeugte Formen passen („zum Englischen Garten“)
+function findOrt(text) {
+  const words = normWords(text);
+  const has = w => words.some(x => (w.length <= 6 ? x === w : x.slice(0, 6) === w.slice(0, 6) && Math.abs(x.length - w.length) <= 2));
+  for (const [names, station] of Object.entries(ORTE)) {
+    for (const n of names.split(", ")) if (normWords(n).every(has)) return { ort: n, station };
+  }
+  return null;
+}
+// Absicht über Schlüsselwörter (ohne KI, läuft auch online). Reihenfolge: Notfall vor allem anderen.
+const KEYWORDS = [
+  ["notfall", /gestürzt|hingefallen|umgefallen|verletzt|hilfe|helfen|notfall|notruf|nicht gut|schlecht|schwindel|bewusstlos|blute|schmerz|angst|bedroht|überfall|krankenwagen|arzt|polizei/],
+  ["abbrechen", /abbrechen|abbruch|\bstopp?\b|beenden|aufhören|nicht mehr hin|ziel löschen|vergiss/],
+  ["info", /wann (kommt|fährt)|nächste[rn]? (bahn|u-bahn|zug|abfahrt|halt|haltestelle)|gleis|abfahrt|welche richtung/],
+];
+function ruleIntent(text) {
+  const ort = findOrt(text);
+  if (ort) return { absicht: "ziel", haltestelle: ort.station, ort: ort.ort };
+  const t = text.toLowerCase();
+  for (const [absicht, re] of KEYWORDS) if (re.test(t)) return { absicht };
+  return null;
+}
 async function askAssistant(text, fallback) {
   const quick = quickAnswer(text);
   if (quick) { log("System", "Antwort aus dem Simulator (ohne KI)"); return say(quick); }
+  const rule = ruleIntent(text);
+  if (rule) { log("System", "Assistent (Schlüsselwort): " + rule.absicht + (rule.ort ? " → " + rule.haltestelle + " (" + rule.ort + ")" : "")); return actOn(rule); }
   const token = ++assistToken;
   S.temp = { big: "…", small: "", until: performance.now() + ASSIST_MS, ear: true };   // Ohr: die Uhr antwortet gleich
   let r;
@@ -760,12 +803,17 @@ async function askAssistant(text, fallback) {
   catch (err) {
     if (token !== assistToken) return;
     S.temp = null;
-    log("System", "Assistent nicht erreichbar (" + err.message + ") – ausgewertet wie bisher");
+    // Ohne KI (online oder Ollama aus): Fragen ehrlich beantworten, sonst wie bisher als Haltestelle auswerten
+    log("System", "KI nicht erreichbar (" + err.message + ")");
+    if (ASK_WORDS.test(text)) return say("Das weiß ich leider nicht. Frag mich nach deiner Fahrt oder sag mir eine Haltestelle.");
     return fallback();
   }
   if (token !== assistToken || S.listening) return;   // inzwischen neue Eingabe
   S.temp = null;
-  log("System", "Assistent: " + r.absicht + (r.haltestelle ? " → " + r.haltestelle : "") + (r.ort ? " (" + r.ort + ")" : ""));
+  log("System", "Assistent (KI): " + r.absicht + (r.haltestelle ? " → " + r.haltestelle : ""));
+  actOn(r);
+}
+function actOn(r) {
   if (S.sos) return;
   switch (r.absicht) {
     case "ziel": return setDestination(r.haltestelle);
@@ -775,9 +823,11 @@ async function askAssistant(text, fallback) {
       return say(S.device === "phone"
         ? "Wenn du Hilfe brauchst: Halte die Glocke oben gedrückt. Dann wird ein Notruf ausgelöst."
         : "Wenn du Hilfe brauchst: Halte beide Tasten gedrückt. Dann wird ein Notruf ausgelöst.", "Hilfe", "Beide Tasten halten");
-    default:
-      if (r.absicht === "unklar") pulse("warning");
-      return say(r.antwort || "Das weiß ich leider nicht.");
+    case "unklar":   // Rückfrage der KI („Wohin möchtest du?“) – enthält keine Fakten
+      pulse("warning");
+      return say(r.antwort || "Das habe ich nicht verstanden. Bitte nochmal.");
+    default:   // freie Antworten der KI nicht vorlesen: ein kleines Modell erfindet sonst Fakten (z. B. Aufzüge)
+      return say("Das weiß ich leider nicht. Frag mich nach deiner Fahrt oder sag mir eine Haltestelle.");
   }
 }
 // Fahrt per Sprache abbrechen: Ziel löschen, die Person bleibt, wo sie ist (anders als der Knopf „Abbrechen“)
