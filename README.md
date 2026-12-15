@@ -45,7 +45,7 @@ bleibt im Browser gespeichert). Der Ablauf, die Ansagen und die Vibrationen sind
 - **Bedienung:** Info antippen, Sprechen gedrückt halten, Glocke 1,2 s halten = Notfall (roter Ring ums Handy),
   im Notfall-Screen irgendwo antippen = abbrechen.
 - **NFC-Info:** An jeder Haltestelle hängt ein NFC-Tag. Knopf „Handy an den NFC-Tag halten“ unter dem Handy: kurze
-  Bestätigungs-Vibration, der NFC-Screen zeigt alle Linien der Haltestelle, die Ansage nennt jede Linie mit Richtung und
+  Bestätigungs-Vibration, der NFC-Screen zeigt die Linien der Haltestelle (höchstens 4 Kacheln, immer mittig; bei mehr fallen U7/U8 weg), die Ansage nennt jede Linie mit Richtung und
   Gleis (und der Abfahrt, sobald Bahnen fahren). Idee: funktioniert auch ohne Internet und GPS im Untergrund. In der
   Bahn gibt es keinen Tag („Kein NFC-Tag in der Nähe“).
 - **Echte Uhr:** Im Smartphone-Modus schickt der Simulator nichts an die Uhr; beim Zurückschalten bekommt sie den

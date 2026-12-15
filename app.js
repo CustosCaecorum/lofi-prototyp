@@ -1900,7 +1900,7 @@ function phoneHtml(c) {
       wimg("icon-notfall.svg", "ic", "top:220px;width:202px;height:160px") + txt("SOS", 420, 150)
       + `<button type="button" class="cancel" data-act="cancel" aria-label="Notruf abbrechen"></button>`);
     case "nfc": {
-      const ls = nfcLines(c.station);
+      const ls = nfcTiles(c.station);
       const tiles = ls.map(l => `<span class="tile" style="background:${lineBg(l)}">${l}</span>`).join("");
       return face(PHONE_BG.nfc, `<div class="tiles">${tiles}</div>`, "nfc");
     }
@@ -1929,6 +1929,13 @@ function renderPhone(c) {
 }
 // Linien an einer Haltestelle (nur die, die der Linienfilter zeigt)
 const nfcLines = station => linesAt(station).filter(lineOn);
+// Kacheln auf dem NFC-Screen: höchstens 4. Sind es mehr, fallen zuerst U7 und U8 weg (fahren auf den Gleisen
+// von U1/U2/U3 mit); angesagt werden trotzdem alle Linien.
+function nfcTiles(station) {
+  let ls = nfcLines(station);
+  if (ls.length > 4) ls = ls.filter(l => !["U7", "U8"].includes(l)).concat(ls.filter(l => ["U7", "U8"].includes(l)));
+  return ls.slice(0, 4);
+}
 // NFC-Tag an der Haltestelle: Station, alle Linien mit Richtung und Gleis, Abfahrt sofern Bahnen fahren
 function scanNfc() {
   userAction();
