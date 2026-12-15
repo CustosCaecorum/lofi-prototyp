@@ -10,6 +10,15 @@ cd "${0:A:h}"
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 
 # 1) Bridge (Simulator) läuft? Sonst in eigenem Fenster starten.
+#    Nur die Bridge antwortet unter /api/… mit „Unbekannter Pfad“. Läuft auf Port 3000 etwas anderes
+#    (z. B. „npx serve“), fehlt die Verbindung zum Handy (WebSocket) – dann abbrechen und Bescheid geben.
+if curl -s -o /dev/null http://localhost:3000/ && ! curl -s http://localhost:3000/api/bridge-check | grep -q "Unbekannter Pfad"; then
+  echo ""
+  echo "Auf Port 3000 läuft schon etwas anderes als die Bridge (z. B. „npx serve“ oder „npm start“)."
+  echo "Dann kann sich das Handy nicht verbinden. Bitte das andere Terminal-Fenster schließen"
+  echo "und dieses Skript nochmal doppelklicken (es startet dann den Simulator richtig)."
+  read "?Enter drücken zum Schließen…"; exit 1
+fi
 if ! curl -s -o /dev/null http://localhost:3000/; then
   echo "Simulator läuft noch nicht – ich starte ihn in einem eigenen Fenster …"
   open "Simulator-starten.command"
