@@ -1843,7 +1843,7 @@ function connectBridge() {
   if (location.protocol === "https:") return;   // online (z. B. GitHub Pages) läuft keine Bridge, also gar nicht erst versuchen
   let ws;
   try { ws = new WebSocket(BRIDGE_URL); } catch (e) { setTimeout(connectBridge, 3000); return; }
-  ws.onopen = () => { bridge.ws = ws; renderBridge(); resendLoop(); };
+  ws.onopen = () => { bridge.ws = ws; renderBridge(); resendLoop(); checkAssistant(); };
   ws.onmessage = e => {
     let m;
     try { m = JSON.parse(e.data); } catch (err) { return; }
@@ -1888,6 +1888,7 @@ function connectBridge() {
   ws.onclose = () => {
     if (bridge.ws === ws) bridge.ws = null;
     bridge.watches = 0; bridge.phones = 0; renderBridge();
+    checkAssistant();   // Bridge weg (z. B. Programm beendet): KI-Hinweis nicht mehr „aktiv“ zeigen
     setTimeout(connectBridge, 3000);
   };
 }

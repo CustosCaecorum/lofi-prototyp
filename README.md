@@ -6,7 +6,8 @@ Prototyp für Service Design II: Eine Fahrt mit der Münchner U-Bahn (U1 bis U8,
 
 **Am einfachsten (Mac):** Doppelklick auf **`Begleiter-Simulator.app`** im Projektordner. Das startet die Bridge im
 Hintergrund (ohne Terminal), öffnet Ollama, falls installiert (KI-Assistent), und den Simulator in einem eigenen
-Fenster (Chrome, sonst Standardbrowser). Nochmal doppelklicken: „Öffnen“ oder „Beenden“. Beim ersten Mal nach einem
+Fenster (Chrome, sonst Standardbrowser). Die App bleibt im Dock, solange der Simulator läuft: Klick aufs Dock-Symbol
+öffnet das Fenster wieder, **Beenden** (⌘Q oder Rechtsklick im Dock) stoppt alles. Das Fenster schließen allein beendet nichts. Beim ersten Mal nach einem
 ZIP-Download meldet macOS evtl. „nicht verifiziert“: Rechtsklick → Öffnen. Fehlermeldungen stehen in `uhr/.bridge.log`.
 
 Mit Terminal-Fenster (zeigt mit, was an die Uhr geht): `uhr/Simulator-starten.command`.
