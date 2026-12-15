@@ -13,6 +13,16 @@ npx serve
 Dann im Browser die angezeigte Adresse öffnen (meist http://localhost:3000).
 Alternativ: `npm start`.
 
+## Online (GitHub Pages)
+
+- Aktuelle Version (`main`): https://custoscaecorum.github.io/laurin-erste-demo/
+- Alte Feedback-Version (Branch `feedback-version`): https://custoscaecorum.github.io/laurin-erste-demo/feedback/
+
+Beide kommen aus dem Branch `pages`: der Inhalt von `main`, darin der Ordner `feedback/` mit `feedback-version`
+(einmalig: Settings → Pages → Branch `pages`, Ordner `/ (root)`). Nach Änderungen an `main` neu bauen und hochladen:
+Doppelklick auf `uhr/Pages-aktualisieren.command`.
+Online läuft nur der Demo-Modus; Live-Daten, echtes Handy und echte Uhr brauchen die Bridge auf dem Mac.
+
 ## Bedienung
 
 - **Haltestelle wählen:** Solange die Simulation gestoppt ist, bei „Starthaltestelle“ eintippen (mit Vorschlägen, Enter übernimmt) oder auf der Karte anklicken.
