@@ -119,7 +119,7 @@ async function resolve(name) {
     out.stations[name] = { id: s.id, lat: s.lat, lon: s.lon };
   }
   const file = path.join(__dirname, '..', 'netz.js');
-  fs.writeFileSync(file, '// Erzeugt mit uhr/netz-erzeugen.js – nicht von Hand ändern.\n'
+  fs.writeFileSync(file, '// Erzeugt mit geraete/netz-erzeugen.js – nicht von Hand ändern.\n'
     + '// Daten: MVG, inoffizielle Schnittstelle, nur für Studienzwecke.\n'
     + 'const NETZ = ' + JSON.stringify(out, null, 1) + ';\n');
   console.log(`\nGeschrieben: ${file}`);

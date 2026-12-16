@@ -23,7 +23,7 @@ case "$1" in
     PORT=$PORT nohup node bridge.js </dev/null >"$LOG" 2>&1 &
     echo $! >"$PIDFILE"
     for i in {1..30}; do running && break; sleep 0.3; done
-    running || { echo "Der Simulator startet nicht. Details in uhr/.bridge.log"; exit 1; }
+    running || { echo "Der Simulator startet nicht. Details in geraete/.bridge.log"; exit 1; }
     openWindow ;;
   open) running && openWindow ;;
   stop) [[ -f "$PIDFILE" ]] && kill "$(cat "$PIDFILE")" 2>/dev/null; rm -f "$PIDFILE" ;;

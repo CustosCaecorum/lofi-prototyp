@@ -14,7 +14,7 @@ const path = require('path');
 
 const OLLAMA = process.env.OLLAMA_URL || 'http://localhost:11434';
 const MODEL = process.env.OLLAMA_MODEL || 'qwen3.5:4b';
-const TIMEOUT_MS = 15000;
+const TIMEOUT_MS = 7000;      // wie ASSIST_MS in app.js
 
 // Alle Haltestellen aus netz.js (dieselbe Liste wie im Simulator)
 const NETZ = new Function(fs.readFileSync(path.join(__dirname, '..', 'netz.js'), 'utf8') + ';return NETZ')();
@@ -58,7 +58,7 @@ function mentioned(station, text) {
   return t.includes(s.replace(/ /g, '')) || s.split(' ').some((w) => w.length >= 5 && t.includes(w));
 }
 
-async function ask(text, kontext) {
+async function ask(text, kontext, timeout = TIMEOUT_MS) {
   const body = {
     model: MODEL, stream: false, think: false, format: SCHEMA, keep_alive: '30m',
     options: { temperature: 0 },
@@ -69,7 +69,7 @@ async function ask(text, kontext) {
   };
   const res = await fetch(OLLAMA + '/api/chat', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS),
+    body: JSON.stringify(body), signal: AbortSignal.timeout(timeout),
   });
   if (!res.ok) throw new Error('Ollama antwortet mit ' + res.status + ' (Modell ' + MODEL + ' geladen?)');
   const out = JSON.parse((await res.json()).message.content);
@@ -88,7 +88,10 @@ async function status() {
   return { ok: models.includes(MODEL), model: MODEL, models };
 }
 
-module.exports = { ask, status, MODEL };
+// Modell schon beim Start laden, sonst dauert die erste Frage viel länger
+const warmUp = () => ask("Hallo", "", 60000).catch(() => {});
+
+module.exports = { ask, status, warmUp, MODEL };
 
 if (require.main === module) {
   const text = process.argv.slice(2).join(' ') || 'Ich will zur Allianz Arena';

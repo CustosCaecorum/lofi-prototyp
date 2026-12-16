@@ -14,10 +14,10 @@ Bilder der Anzeige: `screenshots/uebersicht.png`.
 
 ## Neu bauen
 
-Am Mac im Terminal: `uhr/app/build.sh` → schreibt `uhr/begleiter-uhr.apk` neu.
+Am Mac im Terminal: `geraete/app/build.sh` → schreibt `geraete/begleiter-uhr.apk` neu.
 
 - Nimmt die zuletzt eingecheckte APK als Grundlage (Manifest, Ressourcen, OkHttp, Bilder) und tauscht nur den eigenen Code aus.
-- Braucht den Ordner `uhr/app/.werkzeuge/` (nicht im Repo): `jdk/` (Temurin 17), `build-tools/` (Android Build-Tools 34),
+- Braucht den Ordner `geraete/app/.werkzeuge/` (nicht im Repo): `jdk/` (Temurin 17), `build-tools/` (Android Build-Tools 34),
   `platform/android.jar` (Android 34), `libs/` (okhttp 4.12.0, okio-jvm 3.6.0, kotlin-stdlib 1.8.21 von Maven Central).
 - Der Signierschlüssel `.werkzeuge/begleiter.p12` wird beim ersten Bau angelegt. Mit einem neuen Schlüssel muss die
   alte App vorher von der Uhr runter – das macht `Uhr-installieren.command` automatisch.

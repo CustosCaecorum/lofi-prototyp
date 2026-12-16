@@ -4,7 +4,7 @@
  */
 
 // ---------- Netz ----------
-// Linien und Haltestellen kommen aus netz.js (echte MVG-Daten, erzeugt mit uhr/netz-erzeugen.js).
+// Linien und Haltestellen kommen aus netz.js (echte MVG-Daten, erzeugt mit geraete/netz-erzeugen.js).
 // U7 und U8 sind Verstärkerlinien (zweifarbig): Bei gleich langen Wegen nimmt die Route die Stammlinie.
 const LINES = {};
 for (const [id, l] of Object.entries(NETZ.lines)) {
@@ -733,9 +733,10 @@ function stopListening() {
 // Nennt die Person nur eine Haltestelle, wird sie wie bisher direkt als Ziel genommen. Fragen, Befehle und Orte
 // („Wann kommt meine Bahn?“, „Fahrt abbrechen“, „zur Allianz Arena“, „Ich bin gestürzt“) gehen an den Assistenten.
 // Er erkennt nur die Absicht; Zeiten, Gleise und Wege sagt weiter der Simulator. Ohne Bridge oder Ollama: wie bisher.
-const ASK_WORDS = /\b(wann|wie|wo|wohin|woher|welche[rsnm]?|was|warum|wieso|weshalb|muss|kann|soll|ist|bin|sind|gibt|hilfe|helfen|notfall|notruf|abbrechen|abbruch|stopp?|beenden|aufhören|nicht mehr|gestürzt|hingefallen|verletzt|angst|schwindelig)\b/i;
-const ASSIST_MS = 16000;
+const ASK_WORDS = /\b(wann|wie|wo|wohin|woher|welche[rsnm]?|was|warum|wieso|weshalb|muss|kann|soll|ist|bin|sind|gibt|hilfe|helfen|notfall|notruf|abbrechen|abbruch|stopp?|beenden|aufhören|nicht mehr|gestürzt|hingefallen|verletzt|angst|schwindelig|ankunft|fahrzeit|minuten|uhrzeit)\b/i;
+const ASSIST_MS = 7000;   // länger nicht warten: dann lieber „Das weiß ich leider nicht.“
 let assistToken = 0;
+const DONT_KNOW = "Das weiß ich leider nicht. Frag mich nach deiner Fahrt oder sag mir eine Haltestelle.";
 let S_ASK = null;   // Haltestelle, nach der die Uhr gerade gefragt hat („Meinst du …?“)
 function handleSpoken(full, alts, how) {
   if (S_ASK && !S.sos) {
@@ -758,6 +759,50 @@ function handleSpoken(full, alts, how) {
   log("Eingabe", how + ": „" + full + "“ → an den Assistenten");
   askAssistant(full, () => setDestination(pick || full));
 }
+// Fragen nach der Ankunft: „Wann komme ich an?“, „In wie vielen Minuten bin ich da?“, „Wie lange dauert die Fahrt?“.
+// Nicht gemeint ist die Ankunft der Bahn („Wann kommt meine Bahn?“), das beantwortet Info.
+const ASK_ARRIVAL = /ankunft|ankomm|\bkomme? ich\b.*\b(an|da|hin)\b|\b(wann|uhr|minuten|lange?)\b.*\b(bin ich|sind wir|kommen wir|komme ich)\b|\b(bin ich|sind wir)\b.*\b(wann|minuten)\b|wann.*aussteigen|wie ?lange?\b.*(noch|dauer|fahr|brauch|unterwegs)|fahrzeit|fahrtdauer/;
+const ASK_TRAIN = /\b(bahn|u-bahn|zug|u ?\d)\b.*\b(kommt|fährt|ankommt|abfährt)\b|\b(kommt|fährt)\b.*\b(bahn|u-bahn|zug|u ?\d)\b/;
+// Halt, während die Person mitfährt: in der Demo bei hohem Tempo länger als in echt (siehe dwellNear)
+const rideDwell = () => (L.on ? DWELL : dwellNear());
+// Fahrzeit einer Teilstrecke mit Halten, in Sekunden
+const legTime = g => runTime(g.line, idx(g.line, g.from), idx(g.line, g.to)) + Math.max(0, Math.abs(idx(g.line, g.to) - idx(g.line, g.from)) - 1) * rideDwell();
+// Teilstrecken ab einer Haltestelle: Fahrzeit plus bei jedem Umstieg im Schnitt ein halber Takt Warten
+function legsTime(from, legs) {
+  let t = 0, at = from;
+  for (const g of legs) { t += legTime({ ...g, from: at }); at = g.to; }
+  return t + legs.slice(1).reduce((n, g) => n + headway(g.line) / 2, 0);
+}
+function arrivalAnswer() {
+  const p = S.person, tr = myTrain();
+  if (S.dest == null) return "Du hast noch kein Ziel. Sag mir, wohin du möchtest.";
+  if (p.where === "station" && p.station === S.dest) return "Du bist schon an deinem Ziel " + S.dest + ".";
+  const mins = sec => { const m = Math.max(1, Math.round(sec / 60)); return m + (m === 1 ? " Minute" : " Minuten"); };
+  const arrive = (sec, time) => "Du bist ungefähr um " + time + " Uhr am Ziel " + S.dest + ", in etwa " + mins(sec) + ".";
+  // Live: Ankunft der gewählten echten Fahrt
+  if (L.on && L.plan && L.planDest === S.dest) {
+    const arr = L.plan.legs.at(-1).arr, left = (arr - Date.now()) / 1000;
+    if (left > 0) return arrive(left, hhmm(arr));
+  }
+  let sec;
+  if (p.where === "station") {
+    const legs = route(p.station, S.dest);
+    if (!legs || !legs.length) return null;
+    sec = legsTime(p.station, legs);
+    // Noch keine Bahn unterwegs (Demo steht) oder Live ohne gewählte Fahrt: nur die Dauer ist bekannt
+    if (L.on || S.run === "stopped") return "Die Fahrt nach " + S.dest + " dauert etwa " + mins(sec) + ".";
+    sec += eta(legs[0].line, p.station, legs[0].dir) + dwellKey();
+  } else if (tr && S.leg) {
+    const to = idx(tr.line, S.leg.to);
+    sec = runTime(tr.line, tr.pos, to) + (remaining(tr) - 1) * rideDwell() + (tr.state === "dwell" ? Math.max(0, tr.wait) : 0);
+    if (S.leg.to !== S.dest) {
+      const rest = route(S.leg.to, S.dest) || [];
+      if (rest.length) sec += headway(rest[0].line) / 2 + legsTime(S.leg.to, rest);
+    }
+  } else return null;
+  const m = 8 * 60 + 30 + Math.round((S.t + sec) / SIM_MIN);
+  return arrive(sec, L.on ? hhmm(Date.now() + sec * 1000) : String(Math.floor(m / 60) % 24).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"));
+}
 // Häufige Fragen beantwortet der Simulator selbst – genau und ohne KI (das kleine Modell ordnet sie oft falsch ein)
 function quickAnswer(text) {
   const t = text.toLowerCase(), p = S.person, tr = myTrain();
@@ -767,7 +812,9 @@ function quickAnswer(text) {
     if (tr) return "Du fährst in der " + tr.line + " Richtung " + dirName(tr.line, tr.dir) + ". "
       + (tr.state === "dwell" ? "Die Bahn hält gerade an " + st[tr.at] + "." : "Nächster Halt: " + st[nextIdx(tr)] + ".");
   }
-  const askTransfer = /umsteig|umstieg/.test(t), askCount = /wie ?viele.*(station|halt)|stationen noch|noch.*stationen|wie lange noch|wie weit noch/.test(t);
+  if (/wie ?viel uhr (ist|haben)|wie spät/.test(t)) return "Es ist " + clock() + " Uhr.";
+  const askTransfer = /umsteig|umstieg/.test(t), askCount = /wie ?viele.*(station|halt)|stationen noch|noch.*stationen|wie weit noch/.test(t);
+  if (!askTransfer && !askCount && ASK_ARRIVAL.test(t) && !ASK_TRAIN.test(t)) return arrivalAnswer();
   if (!askTransfer && !askCount) return null;
   if (S.dest == null) return "Du hast noch kein Ziel. Sag mir, wohin du möchtest.";
   let legs, first = 0;   // Teilstrecken ab hier und Stationen bis zum Ende der aktuellen
@@ -813,7 +860,7 @@ function findOrt(text) {
 const KEYWORDS = [
   ["notfall", /gestürzt|hingefallen|umgefallen|verletzt|hilfe|helfen|notfall|notruf|nicht gut|schlecht|schwindel|bewusstlos|blute|schmerz|angst|bedroht|überfall|krankenwagen|arzt|polizei/],
   ["abbrechen", /abbrechen|abbruch|\bstopp?\b|beenden|aufhören|nicht mehr hin|ziel löschen|vergiss/],
-  ["info", /wann (kommt|fährt)|nächste[rn]? (bahn|u-bahn|zug|abfahrt|halt|haltestelle)|gleis|abfahrt|welche richtung/],
+  ["info", /wann (kommt|fährt)|(bahn|zug) (kommt|fährt|abfährt)|nächste[rn]? (bahn|u-bahn|zug|abfahrt|halt|haltestelle)|gleis|abfahrt|welche richtung/],
 ];
 function ruleIntent(text) {
   const ort = findOrt(text);
@@ -836,11 +883,13 @@ async function askAssistant(text, fallback) {
     S.temp = null;
     // Ohne KI (online oder Ollama aus): Fragen ehrlich beantworten, sonst wie bisher als Haltestelle auswerten
     log("System", "KI nicht erreichbar (" + err.message + ")");
-    if (ASK_WORDS.test(text)) return say("Das weiß ich leider nicht. Frag mich nach deiner Fahrt oder sag mir eine Haltestelle.");
+    if (ASK_WORDS.test(text)) return say(DONT_KNOW);
     return fallback();
   }
   if (token !== assistToken || S.listening) return;   // inzwischen neue Eingabe
   S.temp = null;
+  // Die KI hält manche fremde Frage für „Info“: nur gelten lassen, wenn es wirklich um Bahn oder Halt geht
+  if (r.absicht === "info" && !/bahn|zug|\bu ?\d|abfahr|fährt|gleis|halt|station|richtung|linie/i.test(text)) r = { absicht: "antwort" };
   log("System", "Assistent (KI): " + r.absicht + (r.haltestelle ? " → " + r.haltestelle : ""));
   actOn(r);
 }
@@ -858,7 +907,7 @@ function actOn(r) {
       pulse("warning");
       return say(r.antwort || "Das habe ich nicht verstanden. Bitte nochmal.");
     default:   // freie Antworten der KI nicht vorlesen: ein kleines Modell erfindet sonst Fakten (z. B. Aufzüge)
-      return say("Das weiß ich leider nicht. Frag mich nach deiner Fahrt oder sag mir eine Haltestelle.");
+      return say(DONT_KNOW);
   }
 }
 // Anzeige unter dem Plan: KI aktiv (lokal) oder nur Schlüsselwörter, mit Link zur Anleitung
@@ -1478,7 +1527,7 @@ function placeFlag(flag, name) {
 }
 
 // ---------- Live-Daten (MVG über die Bridge) ----------
-// Der Browser fragt nur die Bridge (uhr/bridge.js), die Bridge fragt die MVG und speichert zwischen.
+// Der Browser fragt nur die Bridge (geraete/bridge.js), die Bridge fragt die MVG und speichert zwischen.
 // Im Live-Modus gibt es keine simulierten Züge: Wer den Simulator bedient, löst jeden Schritt selbst aus
 // (Bahn fährt ein, Abfahrt, Ankunft …). Die Uhr bekommt dabei die echten Daten der gewählten Fahrt.
 // Antwortet die Bridge oder die MVG nicht, bleibt bzw. geht der Simulator in den Demo-Modus.
@@ -1672,7 +1721,7 @@ function departManual(tr) {
 }
 $("stepBtn").addEventListener("click", () => { const a = liveStep(); if (a) { userAction(); a.run(); } });
 
-// Geschätzte Positionen der echten Züge (aus Abfahrtszeiten, siehe uhr/positionen.js)
+// Geschätzte Positionen der echten Züge (aus Abfahrtszeiten, siehe geraete/positionen.js)
 const liveLayer = el("g", { class: "live" }, map);
 map.insertBefore(liveLayer, trainLayer);
 function renderLiveTrains() {
@@ -1852,7 +1901,7 @@ function connectBridge() {
   if (location.protocol === "https:") return;   // online (z. B. GitHub Pages) läuft keine Bridge, also gar nicht erst versuchen
   let ws;
   try { ws = new WebSocket(BRIDGE_URL); } catch (e) { setTimeout(connectBridge, 3000); return; }
-  ws.onopen = () => { bridge.ws = ws; renderBridge(); resendLoop(); checkAssistant(); };
+  ws.onopen = () => { bridge.ws = ws; if (document.visibilityState === "visible") claimPhone(); renderBridge(); resendLoop(); checkAssistant(); };
   ws.onmessage = e => {
     let m;
     try { m = JSON.parse(e.data); } catch (err) { return; }
@@ -1884,7 +1933,10 @@ function connectBridge() {
         log("System", "Handy verbunden");
         if (S.device !== "phone") setDevice("phone");
         lastPhoneSent = ""; renderScreen(); resendLoop();
-      } else if (bridge.phones < before) log("System", "Handy getrennt");
+      } else if (bridge.phones < before) {
+        log("System", "Handy getrennt");
+        if (!bridge.phones && S.device === "phone" && !rec) S.listening = false;   // mitten im Sprechen getrennt: nicht ewig weiter „zuhören“
+      }
       renderBridge();
     } else if (m.event === "phone-status") {
       phoneEvent(m);
@@ -1901,6 +1953,12 @@ function connectBridge() {
     setTimeout(connectBridge, 3000);
   };
 }
+// Sind mehrere Simulator-Fenster offen, steuert nur das zuletzt benutzte das Handy (sonst antworten alle gleichzeitig)
+function claimPhone() {
+  if (bridge.ws && bridge.ws.readyState === WebSocket.OPEN) bridge.ws.send(JSON.stringify({ event: "active" }));
+}
+addEventListener("focus", claimPhone);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") claimPhone(); });
 function renderBridge() {
   const el = $("bridgeStatus");
   const on = !!bridge.ws && bridge.watches > 0;
@@ -1915,11 +1973,15 @@ function renderBridge() {
 let phoneMicErr = "";   // letzter Fehler der Spracherkennung am Handy (z. B. Mikrofon nicht erlaubt)
 // Meldungen vom echten Handy: Knöpfe, erkannter Text (die Spracherkennung läuft auf dem Handy), NFC
 function phoneEvent(m) {
-  userAction();
+  if (m.status !== "tts") userAction();
   if (m.status === "hello") return log("System", "Handy: " + (m.device || "verbunden") + (m.speech === false ? " (ohne Spracherkennung)" : ""));
   if (m.status === "speech-error") phoneMicErr = m.error;
   if (m.status === "speech-error") return log("System", "Spracherkennung am Handy: " + m.error
     + ({ "not-allowed": " (Mikrofon nicht erlaubt)", "service-not-allowed": " (Diktieren/Siri am iPhone einschalten)", "no-speech": " (nichts gehört)" }[m.error] || ""));
+  if (m.status === "tts") {   // Ton am Handy: kommt er nicht, spricht der Mac
+    if (m.state === "failed") { log("System", "Handy kann nicht sprechen, der Mac spricht stattdessen"); speakLocal(m.text); }
+    return;
+  }
   if (m.status !== "button") return;
   const b = m.button, a = m.action;
   log("Taste", "Handy: " + ({ info: "Info", mic: "Sprechen", bell: "Glocke", cancel: "Notruf abbrechen", nfc: "NFC-Tag" }[b] || b)
@@ -1932,6 +1994,7 @@ function phoneEvent(m) {
   if (b !== "mic") return;
   if (a === "down") {
     if (S.sos) return cancelSos();
+    phoneMicErr = "";
     stopListening(); S.listening = true; S.temp = null; stopSpeech();   // das Handy hört zu, nicht der Mac
     return;
   }
@@ -1941,6 +2004,9 @@ function phoneEvent(m) {
     S.listening = false;
     if ((m.ms || 0) < TAP_MS) { pulse("warning"); return say("Zum Sprechen Taste gedrückt halten.", "Gedrückt halten", ""); }
     const full = (m.text || "").trim(), alts = m.alts || [];
+    log("System", "Handy: " + (full ? "verstanden „" + full + "“" : "nichts verstanden")
+      + (m.ready != null ? ", Mikrofon bereit nach " + (m.ready / 1000).toFixed(1).replace(".", ",") + " s" : ", Mikrofon war nicht bereit")
+      + (m.trace && m.trace.length ? " (" + m.trace.join(", ") + ")" : ""));
     if (!full) {
       pulse("warning");
       if (/not-allowed/.test(phoneMicErr)) return say("Das Mikrofon ist nicht erlaubt. Bitte in den Einstellungen Mikrofon und Diktieren für Safari erlauben.", "Mikrofon aus", "");

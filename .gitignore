@@ -1,8 +1,9 @@
 .DS_Store
 _to_delete/
-uhr/app/.werkzeuge/
-uhr/.uhr-adresse
-uhr/tools/
-uhr/.cloudflared/
-uhr/.bridge.log
-uhr/.bridge.pid
+geraete/app/.werkzeuge/
+geraete/.uhr-adresse
+geraete/tools/
+geraete/.cloudflared/
+geraete/.bridge.log
+geraete/.bridge.pid
+__pycache__/

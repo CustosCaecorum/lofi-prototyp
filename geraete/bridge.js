@@ -22,6 +22,7 @@ const { WebSocketServer } = require('ws');
 const mvg = require('./mvg');
 const positionen = require('./positionen');
 const assistent = require('./assistent');
+const hoeren = require('./hoeren');
 
 const PORT = Number(process.env.PORT) || 3000;
 const DISCOVERY_PORT = 47800;
@@ -131,8 +132,26 @@ async function handleApi(url, res) {
   }
 }
 
+// POST /api/hoeren: Aufnahme vom Handy (WAV) → { text }, lokal mit Whisper (hoeren.js). Wird nicht gespeichert.
+async function handleHoeren(req, res) {
+  const parts = []; let size = 0;
+  try {
+    for await (const part of req) {
+      size += part.length;
+      if (size > hoeren.MAX_BYTES) return sendApi(res, 413, { error: 'Aufnahme zu lang' });
+      parts.push(part);
+    }
+    const t0 = Date.now(), text = await hoeren.transcribe(Buffer.concat(parts));
+    return sendApi(res, 200, { text, ms: Date.now() - t0 });
+  } catch (err) {
+    console.log(`${time()}  👂 Spracherkennung: ${err.message}`);
+    return sendApi(res, 503, { error: err.message });
+  }
+}
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  if (url.pathname === '/api/hoeren' && req.method === 'POST') { handleHoeren(req, res); return; }
   if (url.pathname.startsWith('/api/')) { handleApi(url, res); return; }
   if (url.pathname.startsWith('/assets/tts/') && serveTts(decodeURIComponent(url.pathname.slice(12)), res)) return;
   if (url.pathname.startsWith('/assets/watch/') && serveWatch(url.pathname.slice(14), res)) return;
@@ -155,6 +174,26 @@ const wss = new WebSocketServer({ server, path: '/ws' });
 const watches = new Map(); // Socket → Infos aus dem "hello" der Uhr
 const simulators = new Set();
 const phones = new Map(); // Socket → Infos aus dem "hello" des Handys
+// Sind mehrere Simulator-Fenster offen, steuert nur eines das Handy: das zuletzt benutzte. Sonst antworten alle
+// gleichzeitig. Die anderen bekommen „kein Handy verbunden“ gemeldet.
+let phoneSim = null;
+function setPhoneSim(socket) {
+  if (phoneSim === socket) return;
+  phoneSim = socket;
+  sendPhoneSummary();
+}
+// Was das Handy meldet, im Fenster mitschreiben (Fehlersuche bei der Spracheingabe)
+function logPhone(m) {
+  const t = m.status === 'hello' ? `Seite v${m.v || '?'}, Spracherkennung ${m.speech ? 'da' : 'fehlt'}`
+    : m.status === 'speech-error' ? `Spracherkennung: ${m.error}`
+    : m.status === 'tts' ? `Ton: ${m.state}${m.error ? ' ' + m.error : ''}${m.attempt > 1 ? ' (2. Versuch)' : ''}`
+    : m.button === 'mic' && m.action === 'up' ? `gehört: "${m.text}" [${(m.trace || []).join(', ')}; gehalten ${((m.ms || 0) / 1000).toFixed(1)}]`
+    : `${m.button || m.status} ${m.action || ''}`;
+  console.log(`${time()}  📱 ${t}`);
+}
+function sendPhoneSummary() {
+  for (const w of simulators) sendJson(w, w === phoneSim ? phoneSummary() : { event: 'phones', count: 0, phones: [] });
+}
 
 const time = () => new Date().toLocaleTimeString('de-DE');
 function sendJson(socket, obj) {
@@ -200,18 +239,20 @@ wss.on('connection', (socket, req) => {
 
   if (role === 'phone') {
     phones.set(socket, { address: who });
+    sendJson(socket, { cmd: 'hoeren', ok: hoeren.isReady() });   // nimmt das Handy auf oder erkennt es selbst?
     console.log(`${time()}  📱 Handy verbunden (${who})`);
-    broadcastToSimulators(phoneSummary());
+    sendPhoneSummary();
     socket.on('message', (raw) => {
       let msg;
       try { msg = JSON.parse(raw); } catch { return; }
       if (msg.status === 'hello') phones.set(socket, { address: who, ...msg });
-      broadcastToSimulators({ ...msg, event: 'phone-status' });
+      logPhone(msg);
+      if (phoneSim) sendJson(phoneSim, { ...msg, event: 'phone-status' });
     });
     socket.on('close', () => {
       phones.delete(socket);
       console.log(`${time()}  📱 Handy getrennt (${who})`);
-      broadcastToSimulators(phoneSummary());
+      sendPhoneSummary();
     });
     return;
   }
@@ -220,19 +261,23 @@ wss.on('connection', (socket, req) => {
   simulators.add(socket);
   console.log(`${time()}  🖥  Simulator verbunden`);
   sendJson(socket, watchSummary());
-  sendJson(socket, phoneSummary());
+  if (phoneSim) sendPhoneSummary(); else setPhoneSim(socket);
 
   socket.on('message', (raw) => {
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
-    if (!msg.cmd) return;
+    if (msg.event === 'active') { setPhoneSim(socket); return; }   // dieses Fenster wird gerade benutzt
+    if (!msg.cmd || (msg.to === 'phone' && socket !== phoneSim)) return;
     let delivered = 0;
     const targets = msg.to === 'phone' ? phones : watches;   // to:"phone" → Handys, sonst Uhren (wie bisher)
     for (const w of targets.keys()) {
       sendJson(w, msg);
       delivered++;
     }
-    if (msg.to === 'phone') return;   // Handy-Befehle nicht einzeln mitschreiben
+    if (msg.to === 'phone') {   // beim Handy nur die Ansagen mitschreiben
+      if (msg.cmd === 'speak') console.log(`${time()}  → 📱 spricht: "${msg.text}"${delivered ? '' : '   (kein Handy verbunden)'}`);
+      return;
+    }
     const what = msg.cmd === 'speak' ? `spricht: "${msg.text}"` : msg.cmd + (msg.label ? ' ' + msg.label : '');
     console.log(`${time()}  → ${what}${delivered ? '' : '   (keine Uhr verbunden)'}`);
     sendJson(socket, { event: 'sent', cmd: msg.cmd, delivered });
@@ -240,6 +285,7 @@ wss.on('connection', (socket, req) => {
 
   socket.on('close', () => {
     simulators.delete(socket);
+    if (socket === phoneSim) setPhoneSim([...simulators].pop() || null);
     console.log(`${time()}  🖥  Simulator getrennt`);
   });
 });
@@ -293,16 +339,22 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`Mac im WLAN: ${ips.join(', ') || '(kein WLAN gefunden)'}`);
   console.log('\nJetzt die App "Begleiter" auf der Uhr öffnen – sie findet den Mac von selbst.');
   assistent.status().then(
-    (st) => console.log(st.ok ? `🤖 KI-Assistent bereit (Ollama, ${st.model}).`
-      : `🤖 KI-Assistent: Modell ${st.model} fehlt. Im Terminal einmal ausführen:  ollama pull ${st.model}`),
+    (st) => { if (st.ok) assistent.warmUp(); console.log(st.ok ? `🤖 KI-Assistent bereit (Ollama, ${st.model}).`
+      : `🤖 KI-Assistent: Modell ${st.model} fehlt. Im Terminal einmal ausführen:  ollama pull ${st.model}`); },
     () => console.log('🤖 KI-Assistent aus (Ollama läuft nicht). Optional: https://ollama.com/download installieren, '
       + `dann einmal  ollama pull ${assistent.MODEL}  und den Simulator neu starten. Ohne KI gehen Schlüsselwörter trotzdem.`));
   console.log('Zum Beenden dieses Fenster schließen (oder Ctrl+C).\n');
   checkMvg();
+  hoeren.start((ok, why) => {
+    console.log(ok ? '👂 Spracherkennung fürs Handy läuft auf diesem Mac (Whisper).'
+      : `👂 Spracherkennung fürs Handy: macht das Handy selbst (${why}). Auf iPhones mit iOS 27 geht das oft nicht, siehe README.`);
+    for (const p of phones.keys()) sendJson(p, { cmd: 'hoeren', ok });
+  });
 });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit());   // beendet auch Whisper
 
 // ---------------------------------------------------------------------
-// Live-Daten der MVG (uhr/mvg.js): beim Start einmal prüfen, ob sie erreichbar sind
+// Live-Daten der MVG (geraete/mvg.js): beim Start einmal prüfen, ob sie erreichbar sind
 // ---------------------------------------------------------------------
 async function checkMvg() {
   try {

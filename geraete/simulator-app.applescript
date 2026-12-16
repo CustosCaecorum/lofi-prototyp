@@ -2,7 +2,7 @@
 -- Nochmal öffnen (Dock): Fenster wieder zeigen. Beenden (Dock → Beenden oder ⌘Q): Bridge stoppen.
 on helper(cmd)
 	set appDir to POSIX path of (path to me)
-	set sh to appDir & "../uhr/simulator-app.sh"
+	set sh to appDir & "../geraete/simulator-app.sh"
 	return do shell script "/bin/zsh " & quoted form of sh & " " & cmd
 end helper
 on run

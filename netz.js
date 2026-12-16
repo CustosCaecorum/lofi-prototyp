@@ -1,4 +1,4 @@
-// Erzeugt mit uhr/netz-erzeugen.js – nicht von Hand ändern.
+// Erzeugt mit geraete/netz-erzeugen.js – nicht von Hand ändern.
 // Daten: MVG, inoffizielle Schnittstelle, nur für Studienzwecke.
 const NETZ = {
  "source": "Daten: MVG, inoffizielle Schnittstelle, nur für Studienzwecke",
